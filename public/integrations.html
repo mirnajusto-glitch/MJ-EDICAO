@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Conexoes - MJ Edicao</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header>
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">MJ</span>
+          <span class="brand-name">MJ <strong>Conexões</strong></span>
+        </div>
+        <p class="eyebrow">INTEGRACAO SEGURO</p>
+        <h1>Perfis e paginas</h1>
+        <p>Conecte contas por autorizacao oficial. Nunca envie sua senha ao app.</p>
+      </header>
+
+      <section class="integration-grid" id="integration-grid">
+        <article class="integration-card" data-platform="Facebook">
+          <span class="integration-icon">F</span>
+          <div><strong>Facebook</strong><small>Perfil ou Pagina</small></div>
+          <button type="button" data-connect="facebook">Conectar</button>
+        </article>
+        <article class="integration-card" data-platform="Instagram">
+          <span class="integration-icon">I</span>
+          <div><strong>Instagram</strong><small>Conta profissional</small></div>
+          <button type="button" data-connect="instagram">Conectar</button>
+        </article>
+        <article class="integration-card" data-platform="YouTube">
+          <span class="integration-icon">Y</span>
+          <div><strong>YouTube</strong><small>Canal e transmissao</small></div>
+          <button type="button" data-connect="youtube">Conectar</button>
+        </article>
+        <article class="integration-card" data-platform="TikTok">
+          <span class="integration-icon">T</span>
+          <div><strong>TikTok</strong><small>Conta para publicar</small></div>
+          <button type="button" data-connect="tiktok">Conectar</button>
+        </article>
+        <article class="integration-card" data-platform="Kwai">
+          <span class="integration-icon">K</span>
+          <div><strong>Kwai</strong><small>Conta para publicar</small></div>
+          <button type="button" data-connect="kwai">Conectar</button>
+        </article>
+      </section>
+      <p id="integration-status" role="status"></p>
+    </main>
+    <script src="/integrations.js"></script>
+  </body>
+</html>

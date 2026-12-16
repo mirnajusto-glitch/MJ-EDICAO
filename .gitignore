@@ -1,0 +1,8 @@
+node_modules/
+uploads/
+outputs/
+.env
+.env.local
+*.log
+*.pem
+*.key

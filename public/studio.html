@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MJ Estúdio - MJ Edição</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header>
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">MJ</span>
+          <span class="brand-name">MJ <strong>Estúdio</strong></span>
+        </div>
+        <p class="eyebrow">ESTUDIO AO VIVO</p>
+        <h1>Transmissao local</h1>
+        <p>Prepare camera, microfone e gravacao antes de entrar ao vivo.</p>
+      </header>
+
+      <section class="studio-grid">
+        <article class="preview-card">
+          <video id="preview" autoplay muted playsinline></video>
+          <div id="preview-placeholder">Camera desligada</div>
+        </article>
+
+        <aside class="studio-controls">
+          <label>
+            Layout
+            <select id="layout-select">
+              <option value="camera" selected>Camera principal</option>
+              <option value="side">Camera ao lado da tela</option>
+              <option value="grid">Grade para convidados</option>
+              <option value="fullscreen">Tela cheia</option>
+            </select>
+          </label>
+          <label>
+            Perfil global de audio
+            <select id="audio-profile">
+              <option value="natural" selected>Natural</option>
+              <option value="voice">Voz clara</option>
+              <option value="podcast">Podcast</option>
+              <option value="live">Transmissao ao vivo</option>
+            </select>
+          </label>
+          <label>
+            Nivel geral
+            <input id="audio-level" type="range" min="50" max="150" value="100" />
+          </label>
+          <label>
+            Camera
+            <select id="camera-select"></select>
+          </label>
+          <label>
+            Microfone
+            <select id="microphone-select"></select>
+          </label>
+          <button id="start-preview" type="button">Ativar camera e microfone</button>
+          <button id="record" type="button" disabled>Iniciar gravacao local</button>
+          <button id="share-screen" type="button" disabled>Compartilhar tela</button>
+          <label>
+            Convidado por link
+            <input id="room-link" readonly />
+          </label>
+          <button id="copy-room-link" type="button">Criar link privado</button>
+          <p id="studio-status" role="status"></p>
+          <a id="download-recording" class="recording-link" hidden>Baixar gravacao</a>
+        </aside>
+      </section>
+    </main>
+  <script src="/socket.io/socket.io.js"></script>
+    <script src="/studio.js"></script>
+  </body>
+</html>

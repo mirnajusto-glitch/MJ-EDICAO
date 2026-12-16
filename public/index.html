@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pasta Edicao</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header>
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">MJ</span>
+          <span class="brand-name">MJ <strong>Edição</strong></span>
+        </div>
+        <p class="eyebrow">CORTE INTELIGENTE</p>
+        <h1>Pasta Edicao</h1>
+        <p>Envie um video e gere cortes verticais 9:16 em segundos.</p>
+      </header>
+
+      <form id="editor-form">
+        <label class="drop-zone" for="video">
+          <span>Escolher video</span>
+          <small id="file-name">Nenhum arquivo selecionado</small>
+          <input id="video" name="video" type="file" accept="video/*" required />
+        </label>
+
+        <div class="options">
+          <label>
+            Duracao de cada corte
+            <select id="cut-length">
+              <option value="15">15 segundos</option>
+              <option value="30" selected>30 segundos</option>
+              <option value="45">45 segundos</option>
+              <option value="60">60 segundos</option>
+            </select>
+          </label>
+
+          <label>
+            Quantidade
+            <input id="cut-count" type="number" min="1" max="12" value="6" />
+          </label>
+
+          <label>
+            Tamanho do arquivo
+            <select id="quality">
+              <option value="low">Leve</option>
+              <option value="medium" selected>Equilibrado</option>
+              <option value="high">Alta qualidade</option>
+            </select>
+          </label>
+
+          <label>
+            Selecao dos momentos
+            <select id="selection-mode">
+              <option value="balanced" selected>Inteligente: cenas e voz</option>
+              <option value="equal">Espacados igualmente</option>
+            </select>
+          </label>
+
+          <label>
+            Legendas
+            <select id="captions-mode">
+              <option value="none" selected>Sem legendas</option>
+              <option value="whisper">Gerar legendas automaticamente</option>
+            </select>
+          </label>
+
+          <label>
+            Estilo da legenda
+            <select id="caption-style">
+              <option value="classic" selected>Classico com fundo</option>
+              <option value="clean">Texto branco sem fundo</option>
+              <option value="highlight">Rosa com fundo escuro</option>
+            </select>
+          </label>
+
+          <label>
+            Posicao
+            <select id="caption-position">
+              <option value="bottom" selected>Embaixo</option>
+              <option value="center">No meio</option>
+              <option value="top">No topo</option>
+            </select>
+          </label>
+
+          <label>
+            Retoca facial
+            <select id="beauty-mode">
+              <option value="none" selected>Sem retoca</option>
+              <option value="natural">Suave e natural</option>
+              <option value="studio">Efeito estúdio suave</option>
+            </select>
+          </label>
+
+          <label>
+            Tom de pele
+            <select id="skin-tone">
+              <option value="none" selected>Natural</option>
+              <option value="warm">Mais quente</option>
+              <option value="cool">Mais frio</option>
+            </select>
+          </label>
+
+          <label>
+            Qualidade da voz
+            <select id="voice-mode">
+              <option value="none" selected>Original</option>
+              <option value="clean">Limpar ruido</option>
+              <option value="studio">Voz de estúdio</option>
+              <option value="podcast">Voz para podcast</option>
+            </select>
+          </label>
+
+          <label>
+            Efeito de ambiente
+            <select id="voice-effect">
+              <option value="none" selected>Sem efeito</option>
+              <option value="warm">Eco suave</option>
+              <option value="room">Som de sala aberta</option>
+              <option value="radio">Estilo radio</option>
+            </select>
+          </label>
+        </div>
+
+        <button id="submit" type="submit">Gerar cortes automaticamente</button>
+      </form>
+
+      <p id="status" role="status"></p>
+      <section id="results" class="results" aria-live="polite"></section>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>

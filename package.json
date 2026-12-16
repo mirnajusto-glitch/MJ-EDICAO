@@ -1,0 +1,16 @@
+{
+  "name": "pasta-edicao",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Gerador local de cortes curtos a partir de videos",
+  "scripts": {
+    "start": "node server.js",
+    "build": "node --check server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "ffmpeg-static": "^5.2.0",
+    "multer": "^2.0.2",
+    "socket.io": "^4.8.1"
+  }
+}
