@@ -42,7 +42,14 @@ joinButton.addEventListener("click", async () => {
     placeholder.hidden = true;
 
     socket = io();
-    socket.emit("join", { roomId, role: "guest" });
+    socket.emit("join", { roomId, role: "guest" }, (result) => {
+      if (!result?.ok) {
+        stream.getTracks().forEach((track) => track.stop());
+        preview.srcObject = null;
+        placeholder.hidden = false;
+        status.textContent = result?.error || "Nao foi possivel entrar na sala.";
+      }
+    });
     socket.on("audio-profile", ({ profile, level }) => {
       globalAudioProfile = profile;
       globalAudioLevel = level;
@@ -66,7 +73,7 @@ joinButton.addEventListener("click", async () => {
     socket.on("ice", async ({ candidate }) => {
       if (peer && candidate) await peer.addIceCandidate(candidate);
     });
-    status.textContent = "Conectado. Aguarde a entrada no estúdio.";
+    status.textContent = "Solicitando acesso a sala...";
   } catch (error) {
     status.textContent = `Nao foi possivel entrar: ${error.message}`;
   }

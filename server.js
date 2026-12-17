@@ -1,3 +1,5 @@
+require("dotenv").config();
+
 const express = require("express");
 const multer = require("multer");
 const fs = require("fs");
@@ -13,11 +15,16 @@ const { Server } = require("socket.io");
 
 const execFileAsync = promisify(execFile);
 const app = express();
+app.set("trust proxy", 1);
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: false },
 });
 const port = process.env.PORT || 3000;
+const sessionCookie = "mj_session";
+const sessionDurationMs = 8 * 60 * 60 * 1000;
+const loginAttempts = new Map();
+const rooms = new Map();
 const uploadDir = path.join(__dirname, "uploads");
 const outputDir = path.join(__dirname, "outputs");
 
@@ -33,6 +40,126 @@ const upload = multer({
 });
 
 app.use(express.json({ limit: "1mb" }));
+
+function readCookie(request, name) {
+  const cookies = request.headers.cookie || "";
+  const entry = cookies.split(";").map((part) => part.trim())
+    .find((part) => part.startsWith(`${name}=`));
+  return entry ? decodeURIComponent(entry.slice(name.length + 1)) : "";
+}
+
+function securitySettingsReady() {
+  return Boolean(
+    process.env.APP_PASSWORD &&
+    process.env.APP_PASSWORD.length >= 16 &&
+    process.env.SESSION_SECRET &&
+    process.env.SESSION_SECRET.length >= 32
+  );
+}
+
+function signSession(expiration) {
+  return crypto
+    .createHmac("sha256", process.env.SESSION_SECRET)
+    .update(String(expiration))
+    .digest("base64url");
+}
+
+function hasValidSession(request) {
+  if (!securitySettingsReady()) return false;
+  const [expirationText, suppliedSignature] = readCookie(request, sessionCookie).split(".");
+  const expiration = Number(expirationText);
+  if (!Number.isSafeInteger(expiration) || expiration <= Date.now() || !suppliedSignature) {
+    return false;
+  }
+  const expected = signSession(expiration);
+  const suppliedBuffer = Buffer.from(suppliedSignature);
+  const expectedBuffer = Buffer.from(expected);
+  return suppliedBuffer.length === expectedBuffer.length &&
+    crypto.timingSafeEqual(suppliedBuffer, expectedBuffer);
+}
+
+function isPublicPath(pathname) {
+  return [
+    "/login.html",
+    "/login.js",
+    "/styles.css",
+    "/guest.html",
+    "/guest.js",
+    "/api/login",
+    "/api/logout",
+  ].includes(pathname);
+}
+
+app.use((req, res, next) => {
+  if (isPublicPath(req.path)) return next();
+  if (hasValidSession(req)) return next();
+  if (req.path.startsWith("/api/") || req.path.startsWith("/outputs/")) {
+    res.status(401).json({ error: "Entre na sua conta para continuar." });
+    return;
+  }
+  res.redirect("/login.html");
+});
+
+app.post("/api/login", (req, res) => {
+  if (!securitySettingsReady()) {
+    res.status(503).json({
+      error: "Acesso fechado. Configure APP_PASSWORD (16+ caracteres) e SESSION_SECRET (32+ caracteres) no servidor.",
+    });
+    return;
+  }
+
+  const now = Date.now();
+  const key = req.ip || req.socket.remoteAddress || "unknown";
+  const attempts = loginAttempts.get(key);
+  if (attempts && attempts.resetAt > now && attempts.count >= 5) {
+    res.status(429).json({ error: "Muitas tentativas. Aguarde 15 minutos e tente novamente." });
+    return;
+  }
+
+  const supplied = typeof req.body.password === "string" ? req.body.password : "";
+  const suppliedHash = crypto.createHash("sha256").update(supplied).digest();
+  const expectedHash = crypto.createHash("sha256").update(process.env.APP_PASSWORD).digest();
+  if (!crypto.timingSafeEqual(suppliedHash, expectedHash)) {
+    const current = attempts && attempts.resetAt > now
+      ? attempts
+      : { count: 0, resetAt: now + 15 * 60 * 1000 };
+    current.count += 1;
+    loginAttempts.set(key, current);
+    res.status(401).json({ error: "Senha incorreta." });
+    return;
+  }
+
+  loginAttempts.delete(key);
+  const expiration = Date.now() + sessionDurationMs;
+  const signature = signSession(expiration);
+  res.cookie(sessionCookie, `${expiration}.${signature}`, {
+    httpOnly: true,
+    secure: req.secure,
+    sameSite: "strict",
+    path: "/",
+    maxAge: sessionDurationMs,
+  });
+  res.json({ ok: true });
+});
+
+app.post("/api/logout", (_req, res) => {
+  const sessionToken = readCookie(_req, sessionCookie);
+  for (const room of rooms.values()) {
+    if (!room.hostSocketId) continue;
+    const hostSocket = io.sockets.sockets.get(room.hostSocketId);
+    if (hostSocket && readCookie(hostSocket.request, sessionCookie) === sessionToken) {
+      hostSocket.disconnect(true);
+    }
+  }
+  res.clearCookie(sessionCookie, {
+    httpOnly: true,
+    secure: _req.secure,
+    sameSite: "strict",
+    path: "/",
+  });
+  res.json({ ok: true });
+});
+
 app.use(express.static(path.join(__dirname, "public")));
 app.use(
   "/outputs",
@@ -44,6 +171,21 @@ app.use(
   },
   express.static(outputDir)
 );
+
+app.post("/api/rooms", (_req, res) => {
+  const now = Date.now();
+  for (const [id, room] of rooms) {
+    if (room.expiresAt <= now) rooms.delete(id);
+  }
+  const roomId = crypto.randomBytes(24).toString("hex");
+  rooms.set(roomId, {
+    createdAt: now,
+    expiresAt: now + 4 * 60 * 60 * 1000,
+    hostSocketId: null,
+    guestSocketId: null,
+  });
+  res.json({ roomId, expiresAt: now + 4 * 60 * 60 * 1000 });
+});
 
 app.get("/api/integrations/:platform", (req, res) => {
   const names = {
@@ -431,32 +573,105 @@ app.post("/api/process", upload.single("video"), async (req, res) => {
 });
 
 io.on("connection", (socket) => {
-  socket.on("join", ({ roomId, role }) => {
-    if (!roomId) return;
+  socket.on("join", (payload, acknowledge = () => {}) => {
+    const roomId = payload?.roomId;
+    const role = payload?.role;
+    const reply = typeof acknowledge === "function" ? acknowledge : () => {};
+    const room = rooms.get(roomId);
+    if (!room || room.expiresAt <= Date.now()) {
+      reply({ ok: false, error: "Este convite expirou ou nao e valido." });
+      return;
+    }
+    if (role === "host" && !hasValidSession(socket.request)) {
+      reply({ ok: false, error: "Entre como administradora para abrir o estúdio." });
+      return;
+    }
+    if (role === "host" && room.hostSocketId && room.hostSocketId !== socket.id) {
+      reply({ ok: false, error: "O estúdio desta sala já está conectado." });
+      return;
+    }
+    if (role === "guest" && !room.hostSocketId) {
+      reply({ ok: false, error: "A anfitria ainda nao abriu o estudio." });
+      return;
+    }
+    if (role === "guest" && room.guestSocketId && room.guestSocketId !== socket.id) {
+      reply({ ok: false, error: "Esta sala ja possui um convidado." });
+      return;
+    }
+    if (role !== "host" && role !== "guest") {
+      reply({ ok: false, error: "Tipo de acesso invalido." });
+      return;
+    }
+
+    if (role === "host") room.hostSocketId = socket.id;
+    else room.guestSocketId = socket.id;
     socket.join(roomId);
     socket.data.roomId = roomId;
     socket.data.role = role;
     socket.to(roomId).emit("peer-joined", { role });
+    reply({ ok: true });
   });
 
-  socket.on("offer", ({ roomId, offer }) => {
-    socket.to(roomId).emit("offer", offer);
+  socket.on("offer", (payload) => {
+    const roomId = payload?.roomId;
+    const offer = payload?.offer;
+    const room = rooms.get(roomId);
+    if (
+      socket.data.role === "host" &&
+      hasValidSession(socket.request) &&
+      socket.data.roomId === roomId &&
+      offer &&
+      room?.guestSocketId
+    ) {
+      socket.to(roomId).emit("offer", offer);
+    }
   });
 
-  socket.on("answer", ({ roomId, answer }) => {
-    socket.to(roomId).emit("answer", answer);
+  socket.on("answer", (payload) => {
+    const roomId = payload?.roomId;
+    const answer = payload?.answer;
+    const room = rooms.get(roomId);
+    if (
+      socket.data.role === "guest" &&
+      socket.data.roomId === roomId &&
+      answer &&
+      room?.hostSocketId
+    ) {
+      socket.to(roomId).emit("answer", answer);
+    }
   });
 
-  socket.on("ice", ({ roomId, candidate }) => {
-    socket.to(roomId).emit("ice", { candidate });
+  socket.on("ice", (payload) => {
+    const roomId = payload?.roomId;
+    const candidate = payload?.candidate;
+    if (socket.data.roomId === roomId && candidate && typeof candidate === "object") {
+      socket.to(roomId).emit("ice", { candidate });
+    }
   });
 
-  socket.on("audio-profile", ({ roomId, profile, level }) => {
-    socket.to(roomId).emit("audio-profile", { profile, level });
+  socket.on("audio-profile", (payload) => {
+    const roomId = payload?.roomId;
+    const profile = payload?.profile;
+    const level = payload?.level;
+    const validProfiles = ["natural", "voice", "podcast", "live"];
+    if (
+      socket.data.role === "host" &&
+      hasValidSession(socket.request) &&
+      socket.data.roomId === roomId &&
+      validProfiles.includes(profile) &&
+      Number.isFinite(level) &&
+      level >= 50 &&
+      level <= 150
+    ) {
+      socket.to(roomId).emit("audio-profile", { profile, level });
+    }
   });
 
   socket.on("disconnect", () => {
     if (socket.data.roomId) {
+      const room = rooms.get(socket.data.roomId);
+      if (room?.hostSocketId === socket.id) room.hostSocketId = null;
+      if (room?.guestSocketId === socket.id) room.guestSocketId = null;
       socket.to(socket.data.roomId).emit("peer-left");
     }
   });

@@ -68,31 +68,55 @@ function createHostPeer() {
 }
 
 copyRoomLink.addEventListener("click", async () => {
-  roomId = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
-  const url = new URL("/guest.html", window.location.origin);
-  url.searchParams.set("room", roomId);
-  roomLink.value = url.toString();
-  await navigator.clipboard?.writeText(url.toString()).catch(() => {});
-  hostSocket = io();
-  hostSocket.emit("join", { roomId, role: "host" });
-  hostSocket.on("peer-joined", async ({ role }) => {
-    if (role !== "guest") return;
-    createHostPeer();
-    const offer = await hostPeer.createOffer();
-    await hostPeer.setLocalDescription(offer);
-    hostSocket.emit("offer", { roomId, offer });
-    status.textContent = "Convidado entrou. Conectando...";
-  });
-  hostSocket.on("answer", async (answer) => {
-    if (hostPeer) await hostPeer.setRemoteDescription(answer);
-  });
-  hostSocket.on("ice", async ({ candidate }) => {
-    if (hostPeer && candidate) await hostPeer.addIceCandidate(candidate);
-  });
-  hostSocket.on("peer-left", () => {
-    status.textContent = "O convidado saiu da sala.";
-  });
-  status.textContent = "Link privado criado. Copie e envie apenas ao convidado autorizado.";
+  copyRoomLink.disabled = true;
+  try {
+    const response = await fetch("/api/rooms", { method: "POST" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Nao foi possivel criar o convite.");
+
+    roomId = data.roomId;
+    const url = new URL("/guest.html", window.location.origin);
+    url.searchParams.set("room", roomId);
+    roomLink.value = url.toString();
+    try {
+      await navigator.clipboard.writeText(url.toString());
+    } catch {}
+
+    hostSocket?.disconnect();
+    hostSocket = io();
+    hostSocket.on("connect", () => {
+      hostSocket.emit("join", { roomId, role: "host" }, (result) => {
+        if (!result?.ok) {
+          status.textContent = result?.error || "Nao foi possivel abrir a sala.";
+          return;
+        }
+        status.textContent = "Convite criado e sala pronta. Envie o link ao convidado.";
+      });
+    });
+    hostSocket.on("peer-joined", async ({ role }) => {
+      if (role !== "guest") return;
+      createHostPeer();
+      const offer = await hostPeer.createOffer();
+      await hostPeer.setLocalDescription(offer);
+      hostSocket.emit("offer", { roomId, offer });
+      status.textContent = "Convidado entrou. Conectando...";
+    });
+    hostSocket.on("answer", async (answer) => {
+      if (hostPeer) await hostPeer.setRemoteDescription(answer);
+    });
+    hostSocket.on("ice", async ({ candidate }) => {
+      if (hostPeer && candidate && hostPeer.remoteDescription) {
+        await hostPeer.addIceCandidate(candidate);
+      }
+    });
+    hostSocket.on("peer-left", () => {
+      status.textContent = "O convidado saiu da sala.";
+    });
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    copyRoomLink.disabled = false;
+  }
 });
 
 async function listDevices() {

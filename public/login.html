@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Acesso privado - MJ Edição</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="container login-container">
+      <header>
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">MJ</span>
+          <span class="brand-name">MJ <strong>Edição</strong></span>
+        </div>
+        <p class="eyebrow">ACESSO PRIVADO</p>
+        <h1>Entre no seu estúdio</h1>
+        <p>Este espaço é reservado à proprietária.</p>
+      </header>
+      <form id="login-form" class="login-form">
+        <label for="password">Senha de acesso</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
+        <button id="login-button" type="submit">Entrar</button>
+        <p id="login-status" role="status"></p>
+      </form>
+    </main>
+    <script src="/login.js"></script>
+  </body>
+</html>
