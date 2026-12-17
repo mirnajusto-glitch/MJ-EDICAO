@@ -64,8 +64,8 @@
           <label>
             Duracao de cada corte
             <select id="cut-length">
-              <option value="15">15 segundos</option>
-              <option value="30" selected>30 segundos</option>
+              <option value="15" selected>15 segundos</option>
+              <option value="30">30 segundos</option>
               <option value="45">45 segundos</option>
               <option value="60">60 segundos</option>
             </select>
@@ -73,14 +73,14 @@
 
           <label>
             Quantidade
-            <input id="cut-count" type="number" min="1" max="12" value="6" />
+            <input id="cut-count" type="number" min="1" max="12" value="3" />
           </label>
 
           <label>
             Tamanho do arquivo
             <select id="quality">
-              <option value="low">Leve</option>
-              <option value="medium" selected>Equilibrado</option>
+              <option value="low" selected>Leve</option>
+              <option value="medium">Equilibrado</option>
               <option value="high">Alta qualidade</option>
             </select>
           </label>
@@ -97,8 +97,8 @@
           <label>
             Selecao dos momentos
             <select id="selection-mode">
-              <option value="balanced" selected>Inteligente: cenas e voz</option>
-              <option value="equal">Espacados igualmente</option>
+              <option value="equal" selected>Espacados igualmente — mais rapido</option>
+              <option value="balanced">Analisar cenas e voz — mais lento</option>
             </select>
           </label>
 
@@ -172,6 +172,7 @@
       </form>
 
       <p id="status" role="status"></p>
+      <progress id="processing-progress" max="100" value="0" hidden></progress>
       <section id="results" class="results" aria-live="polite"></section>
     </main>
     <script src="/app.js"></script>

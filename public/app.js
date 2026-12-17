@@ -4,6 +4,7 @@ const fileName = document.querySelector("#file-name");
 const status = document.querySelector("#status");
 const results = document.querySelector("#results");
 const submit = document.querySelector("#submit");
+const processingProgress = document.querySelector("#processing-progress");
 const captionsMode = document.querySelector("#captions-mode");
 const captionsNote = document.querySelector("#captions-note");
 const sourcePreview = document.querySelector("#source-preview");
@@ -96,6 +97,56 @@ window.addEventListener("beforeunload", () => {
   if (sourceObjectUrl) URL.revokeObjectURL(sourceObjectUrl);
 });
 
+function uploadVideo(formData) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", "/api/process");
+    request.upload.addEventListener("progress", (event) => {
+      if (!event.lengthComputable) return;
+      const progress = Math.round((event.loaded / event.total) * 100);
+      status.textContent = `Enviando video: ${progress}%`;
+    });
+    request.addEventListener("load", () => {
+      let data;
+      try {
+        data = JSON.parse(request.responseText);
+      } catch {
+        reject(new Error("O servidor retornou uma resposta invalida."));
+        return;
+      }
+      if (request.status < 200 || request.status >= 300) {
+        reject(new Error(data.error || "Nao foi possivel iniciar o processamento."));
+        return;
+      }
+      resolve(data);
+    });
+    request.addEventListener("error", () => {
+      reject(new Error("A conexao foi interrompida durante o envio do video."));
+    });
+    request.addEventListener("abort", () => {
+      reject(new Error("O envio do video foi cancelado."));
+    });
+    request.send(formData);
+  });
+}
+
+async function waitForJob(jobId) {
+  while (true) {
+    const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
+    const job = await response.json();
+    if (!response.ok) {
+      throw new Error(job.error || "Nao foi possivel consultar o processamento.");
+    }
+
+    processingProgress.value = job.progress || 0;
+    status.textContent = `${job.phase || "Processando"} — ${job.progress || 0}%`;
+
+    if (job.status === "done") return job.result;
+    if (job.status === "failed") throw new Error(job.error || "Falha ao processar o video.");
+    await new Promise((resolve) => window.setTimeout(resolve, 1500));
+  }
+}
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
 
@@ -136,22 +187,18 @@ form.addEventListener("submit", async (event) => {
 
   submit.disabled = true;
   results.replaceChildren();
-  status.textContent = "Enviando e processando o video. Isso pode levar alguns minutos...";
+  processingProgress.hidden = false;
+  processingProgress.value = 0;
+  status.textContent = "Preparando envio do video...";
 
   try {
-    const response = await fetch("/api/process", {
-      method: "POST",
-      body: formData,
-    });
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || "Falha ao processar o video.");
-    }
+    const acceptedJob = await uploadVideo(formData);
+    const data = await waitForJob(acceptedJob.jobId);
 
     status.textContent =
       `${data.cuts.length} cortes gerados no trecho ` +
       `${data.range.start}s–${data.range.end}s.`;
+    processingProgress.value = 100;
 
     for (const cut of data.cuts) {
       const card = document.createElement("article");
@@ -166,6 +213,7 @@ form.addEventListener("submit", async (event) => {
     }
   } catch (error) {
     status.textContent = error.message;
+    processingProgress.hidden = true;
   } finally {
     submit.disabled = false;
   }

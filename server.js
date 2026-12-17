@@ -25,6 +25,8 @@ const sessionCookie = "mj_session";
 const sessionDurationMs = 8 * 60 * 60 * 1000;
 const loginAttempts = new Map();
 const rooms = new Map();
+const processingJobs = new Map();
+let activeProcessingJobId = null;
 const defaultPythonPath =
   "C:\\Users\\pensa\\AppData\\Local\\Programs\\Python\\Python312\\python.exe";
 const uploadDir = path.join(__dirname, "uploads");
@@ -386,6 +388,7 @@ async function renderCut(
   outputFormat = "vertical"
 ) {
   const bitrate = quality === "low" ? "900k" : quality === "high" ? "2500k" : "1500k";
+  const preset = quality === "low" ? "ultrafast" : quality === "high" ? "fast" : "veryfast";
   const beautyFilters = [];
   if (beautyMode === "natural") {
     beautyFilters.push("gblur=sigma=2:steps=2");
@@ -478,7 +481,7 @@ async function renderCut(
     "-c:v",
     "libx264",
     "-preset",
-    "fast",
+    preset,
     "-b:v",
     bitrate,
     "-af",
@@ -493,28 +496,25 @@ async function renderCut(
   ]);
 }
 
-app.post("/api/process", upload.single("video"), async (req, res) => {
-  if (!req.file) {
-    res.status(400).json({ error: "Envie um arquivo de video MP4, MOV, MKV, AVI ou WEBM." });
-    return;
-  }
-
-  const jobId = crypto.randomBytes(8).toString("hex");
-  const jobDir = path.join(outputDir, jobId);
+async function processVideoJob(job) {
+  const { id: jobId, inputPath, jobDir, settings } = job;
+  job.status = "processing";
+  job.phase = "Preparando video";
+  job.progress = 2;
   fs.mkdirSync(jobDir, { recursive: true });
 
   try {
-    const duration = await probeDuration(req.file.path);
+    const duration = await probeDuration(inputPath);
     if (!Number.isFinite(duration) || duration <= 0) {
       throw new Error("Nao foi possivel ler a duracao do video.");
     }
 
-    const rangeStart = req.body.rangeStart === undefined
+    const rangeStart = settings.rangeStart === undefined
       ? 0
-      : Number(req.body.rangeStart);
-    const rangeEnd = req.body.rangeEnd === undefined
+      : Number(settings.rangeStart);
+    const rangeEnd = settings.rangeEnd === undefined
       ? duration
-      : Number(req.body.rangeEnd);
+      : Number(settings.rangeEnd);
     if (
       !Number.isFinite(rangeStart) ||
       !Number.isFinite(rangeEnd) ||
@@ -522,46 +522,45 @@ app.post("/api/process", upload.single("video"), async (req, res) => {
       rangeEnd <= rangeStart ||
       rangeEnd > duration
     ) {
-      const error = new Error("O inicio e o fim do trecho devem estar dentro da duracao do video.");
-      error.statusCode = 400;
-      throw error;
+      throw new Error("O inicio e o fim do trecho devem estar dentro da duracao do video.");
     }
     const rangeDuration = rangeEnd - rangeStart;
-
     const targetSeconds = Math.min(
       60,
-      Math.max(15, seconds(req.body.cutLength || 30))
+      Math.max(15, seconds(settings.cutLength || 15))
     );
-    const quality = ["low", "medium", "high"].includes(req.body.quality)
-      ? req.body.quality
-      : "medium";
+    const quality = ["low", "medium", "high"].includes(settings.quality)
+      ? settings.quality
+      : "low";
     const requestedCount = Math.max(
       1,
-      Math.min(12, Math.floor(seconds(req.body.cutCount || 6)))
+      Math.min(12, Math.floor(seconds(settings.cutCount || 3)))
     );
-    const outputFormat = ["vertical", "square", "landscape"].includes(req.body.outputFormat)
-      ? req.body.outputFormat
+    const outputFormat = ["vertical", "square", "landscape"].includes(settings.outputFormat)
+      ? settings.outputFormat
       : "vertical";
     let captionSegments = [];
-    if (req.body.captionsMode === "whisper") {
+    if (settings.captionsMode === "whisper") {
+      job.phase = "Transcrevendo audio";
+      job.progress = 8;
       try {
-        captionSegments = await transcribeVideo(req.file.path, jobDir);
+        captionSegments = await transcribeVideo(inputPath, jobDir);
       } catch (error) {
         throw new Error(`Falha ao gerar legendas: ${error.message}`);
       }
     }
 
-    const usableCount = Math.min(
+    const count = Math.min(
       requestedCount,
       Math.max(1, Math.floor(rangeDuration / targetSeconds))
     );
-    const count = Math.max(1, usableCount);
-    const cuts = [];
-    const selectionMode = req.body.selectionMode === "equal" ? "equal" : "balanced";
+    const selectionMode = settings.selectionMode === "balanced" ? "balanced" : "equal";
     let candidateStarts = [];
 
     if (selectionMode === "balanced") {
-      const highlights = await detectHighlights(req.file.path, duration);
+      job.phase = "Analisando cenas e audio";
+      job.progress = 12;
+      const highlights = await detectHighlights(inputPath, duration);
       const highlightsInRange = highlights.filter(
         (highlight) => highlight >= rangeStart && highlight <= rangeEnd
       );
@@ -584,7 +583,10 @@ app.post("/api/process", upload.single("video"), async (req, res) => {
       );
     }
 
+    const cuts = [];
     for (let index = 0; index < count; index += 1) {
+      job.phase = `Exportando corte ${index + 1} de ${count}`;
+      job.progress = 20 + Math.floor((index / count) * 75);
       const desiredStart = candidateStarts[index] - targetSeconds / 2;
       const desiredDuration = Math.min(targetSeconds, rangeDuration);
       const start = Math.min(
@@ -595,18 +597,18 @@ app.post("/api/process", upload.single("video"), async (req, res) => {
       const fileName = `corte-${String(index + 1).padStart(2, "0")}.mp4`;
       const output = path.join(jobDir, fileName);
       await renderCut(
-        req.file.path,
+        inputPath,
         start,
         actualDuration,
         output,
         quality,
         captionSegments,
-        req.body.captionStyle || "classic",
-        req.body.captionPosition || "bottom",
-        req.body.beautyMode || "none",
-        req.body.skinTone || "none",
-        req.body.voiceMode || "none",
-        req.body.voiceEffect || "none",
+        settings.captionStyle || "classic",
+        settings.captionPosition || "bottom",
+        settings.beautyMode || "none",
+        settings.skinTone || "none",
+        settings.voiceMode || "none",
+        settings.voiceEffect || "none",
         outputFormat
       );
       cuts.push({
@@ -617,9 +619,11 @@ app.post("/api/process", upload.single("video"), async (req, res) => {
       });
     }
 
-    await fsp.unlink(req.file.path).catch(() => {});
-    res.json({
-      jobId,
+    await fsp.unlink(inputPath).catch(() => {});
+    job.status = "done";
+    job.phase = "Cortes prontos";
+    job.progress = 100;
+    job.result = {
       duration: Number(duration.toFixed(2)),
       range: {
         start: Number(rangeStart.toFixed(2)),
@@ -627,14 +631,75 @@ app.post("/api/process", upload.single("video"), async (req, res) => {
       },
       format: outputFormat,
       cuts,
-    });
+    };
   } catch (error) {
-    await fsp.unlink(req.file.path).catch(() => {});
+    await fsp.unlink(inputPath).catch(() => {});
     await fsp.rm(jobDir, { recursive: true, force: true }).catch(() => {});
-    res.status(error.statusCode || 500).json({
-      error: error.message || "Falha ao processar o video.",
-    });
+    job.status = "failed";
+    job.phase = "Falha no processamento";
+    job.error = error.message || "Falha ao processar o video.";
+  } finally {
+    if (activeProcessingJobId === jobId) activeProcessingJobId = null;
   }
+}
+
+app.post("/api/process", (req, res, next) => {
+  upload.single("video")(req, res, (error) => {
+    if (!error) return next();
+    const statusCode = error.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+    res.status(statusCode).json({
+      error: statusCode === 413
+        ? "O video excede o limite de envio."
+        : error.message,
+    });
+  });
+}, async (req, res) => {
+  if (!req.file) {
+    res.status(400).json({ error: "Envie um video MP4, MOV, MKV, AVI ou WEBM." });
+    return;
+  }
+
+  if (activeProcessingJobId) {
+    await fsp.unlink(req.file.path).catch(() => {});
+    res.status(409).json({
+      error: "Outro video esta sendo processado. Aguarde a conclusao antes de enviar outro.",
+    });
+    return;
+  }
+
+  const jobId = crypto.randomBytes(8).toString("hex");
+  const job = {
+    id: jobId,
+    inputPath: req.file.path,
+    jobDir: path.join(outputDir, jobId),
+    settings: { ...req.body },
+    status: "queued",
+    phase: "Na fila",
+    progress: 0,
+    createdAt: Date.now(),
+  };
+  processingJobs.set(jobId, job);
+  activeProcessingJobId = jobId;
+  res.status(202).json({ jobId, status: job.status });
+  setImmediate(() => {
+    processVideoJob(job);
+  });
+});
+
+app.get("/api/jobs/:jobId", (req, res) => {
+  const job = processingJobs.get(req.params.jobId);
+  if (!job) {
+    res.status(404).json({ error: "Este processamento nao existe ou expirou." });
+    return;
+  }
+  res.json({
+    jobId: job.id,
+    status: job.status,
+    phase: job.phase,
+    progress: job.progress,
+    error: job.error,
+    result: job.result,
+  });
 });
 
 io.on("connection", (socket) => {
