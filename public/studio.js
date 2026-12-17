@@ -77,6 +77,7 @@ let selfieSegmentation = null;
 let guestSegmentation = null;
 let segmentationReady = false;
 let guestSegmentationReady = false;
+let guestSegmentationInitializing = false;
 let segmenting = false;
 let guestSegmenting = false;
 let personCutout = null;
@@ -341,10 +342,12 @@ async function initializeSegmentation() {
 
 async function initializeGuestSegmentation() {
   if (guestSegmentationReady) return true;
+  if (guestSegmentationInitializing) return false;
   if (!window.SelfieSegmentation) {
     studioStatus.textContent = "O recorte do convidado nao foi carregado.";
     return false;
   }
+  guestSegmentationInitializing = true;
   try {
     guestSegmentation = new window.SelfieSegmentation({
       locateFile: (file) =>
@@ -359,6 +362,8 @@ async function initializeGuestSegmentation() {
     studioStatus.textContent =
       `Nao foi possivel iniciar o recorte do convidado: ${error.message}`;
     return false;
+  } finally {
+    guestSegmentationInitializing = false;
   }
 }
 
