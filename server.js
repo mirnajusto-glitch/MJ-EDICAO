@@ -788,7 +788,15 @@ io.on("connection", (socket) => {
     const roomId = payload?.roomId;
     const profile = payload?.profile;
     const level = payload?.level;
-    const validProfiles = ["natural", "voice", "podcast", "live"];
+    const validProfiles = [
+      "natural",
+      "echo",
+      "stereo",
+      "open",
+      "studio",
+      "podcast",
+      "live",
+    ];
     if (
       socket.data.role === "host" &&
       hasValidSession(socket.request) &&

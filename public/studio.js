@@ -58,6 +58,54 @@ let roomId = null;
 const personCanvas = document.createElement("canvas");
 const personContext = personCanvas.getContext("2d");
 
+function getAudioProfileConstraints() {
+  const profiles = {
+    natural: {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+      channelCount: 1,
+    },
+    echo: {
+      echoCancellation: true,
+      noiseSuppression: false,
+      autoGainControl: true,
+      channelCount: 1,
+    },
+    stereo: {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+      channelCount: 2,
+    },
+    open: {
+      echoCancellation: false,
+      noiseSuppression: true,
+      autoGainControl: true,
+      channelCount: 1,
+    },
+    studio: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      channelCount: 2,
+    },
+    podcast: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      channelCount: 1,
+    },
+    live: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      channelCount: 2,
+    },
+  };
+  return profiles[audioProfile.value] || profiles.natural;
+}
+
 function drawCover(source, x, y, width, height) {
   const sourceWidth = source.videoWidth || source.naturalWidth || source.width;
   const sourceHeight = source.videoHeight || source.naturalHeight || source.height;
@@ -287,16 +335,18 @@ function updateCameraSizeLabel() {
 cameraSize.addEventListener("input", updateCameraSizeLabel);
 updateCameraSizeLabel();
 
-function applyLiveAudioProfile() {
+async function applyLiveAudioProfile() {
   if (!mediaStream) return;
-  mediaStream.getAudioTracks().forEach((track) => {
-    const constraints = {
-      echoCancellation: true,
-      noiseSuppression: audioProfile.value !== "natural",
-      autoGainControl: audioProfile.value !== "natural",
-    };
-    track.applyConstraints(constraints).catch(() => {});
-  });
+  const constraints = getAudioProfileConstraints();
+  try {
+    await Promise.all(
+      mediaStream.getAudioTracks().map((track) => track.applyConstraints(constraints))
+    );
+  } catch (error) {
+    studioStatus.textContent =
+      `O navegador nao aceitou este perfil de audio: ${error.message}`;
+    return;
+  }
   if (micGain) micGain.gain.value = Number(audioLevel.value) / 100;
   studioStatus.textContent =
     `Perfil global aplicado: ${audioProfile.options[audioProfile.selectedIndex].text} · ` +
@@ -435,9 +485,12 @@ async function startMedia() {
       video: cameraSelect.value
         ? { deviceId: { exact: cameraSelect.value }, width: { ideal: 1280 }, height: { ideal: 720 } }
         : { width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: microphoneSelect.value
-        ? { deviceId: { exact: microphoneSelect.value }, echoCancellation: true, noiseSuppression: true }
-        : { echoCancellation: true, noiseSuppression: true },
+      audio: {
+        ...(microphoneSelect.value
+          ? { deviceId: { exact: microphoneSelect.value } }
+          : {}),
+        ...getAudioProfileConstraints(),
+      },
     });
 
     preview.srcObject = mediaStream;
@@ -447,6 +500,7 @@ async function startMedia() {
     recordButton.disabled = false;
     shareScreenButton.disabled = false;
     studioStatus.textContent = "Camera e microfone ativos.";
+    await applyLiveAudioProfile();
     await listDevices();
   } catch (error) {
     studioStatus.textContent = `Nao foi possivel ativar os dispositivos: ${error.message}`;
