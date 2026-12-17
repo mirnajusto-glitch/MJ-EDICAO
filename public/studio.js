@@ -44,6 +44,11 @@ let micSource = null;
 let musicSource = null;
 let micGain = null;
 let musicGain = null;
+let micHighPass = null;
+let micLowPass = null;
+let micCompressor = null;
+let micPresence = null;
+let micLowTone = null;
 let audioSourceStream = null;
 let selfieSegmentation = null;
 let segmentationReady = false;
@@ -305,6 +310,70 @@ function resetAudioMix() {
   audioSourceStream = null;
 }
 
+function createMicFilters() {
+  if (micHighPass) return;
+  micHighPass = audioContext.createBiquadFilter();
+  micLowPass = audioContext.createBiquadFilter();
+  micCompressor = audioContext.createDynamicsCompressor();
+  micPresence = audioContext.createBiquadFilter();
+  micLowTone = audioContext.createBiquadFilter();
+
+  micHighPass.type = "highpass";
+  micLowPass.type = "lowpass";
+  micPresence.type = "peaking";
+  micLowTone.type = "peaking";
+  micPresence.frequency.value = 3000;
+  micPresence.Q.value = 1;
+  micLowTone.frequency.value = 120;
+  micLowTone.Q.value = 1;
+}
+
+function applyAudioProfileToGraph() {
+  if (!audioContext || !micGain || !mixDestination) return;
+  createMicFilters();
+
+  micGain.disconnect();
+  micHighPass.disconnect();
+  micLowPass.disconnect();
+  micCompressor.disconnect();
+  micPresence.disconnect();
+  micLowTone.disconnect();
+
+  const profile = audioProfile.value;
+  const studioProfile = profile === "studio" || profile === "live";
+  const podcastProfile = profile === "podcast";
+  const cleanProfile = profile === "echo" || profile === "open";
+
+  micHighPass.frequency.value =
+    podcastProfile ? 90 : studioProfile ? 70 : cleanProfile ? 80 : 20;
+  micLowPass.frequency.value =
+    podcastProfile ? 14000 : studioProfile ? 17000 : cleanProfile ? 15000 : 20000;
+  micCompressor.threshold.value =
+    podcastProfile ? -20 : studioProfile ? -18 : cleanProfile ? -24 : 0;
+  micCompressor.ratio.value =
+    podcastProfile ? 4 : studioProfile ? 3 : cleanProfile ? 2 : 1;
+  micCompressor.attack.value = podcastProfile ? 0.008 : 0.005;
+  micCompressor.release.value = podcastProfile ? 0.1 : 0.08;
+  micPresence.gain.value = studioProfile ? 2 : podcastProfile ? 2 : 0;
+  micLowTone.gain.value = podcastProfile ? -2 : 0;
+
+  if (profile === "natural" || profile === "stereo") {
+    micGain.connect(mixDestination);
+    return;
+  }
+
+  micGain.connect(micHighPass);
+  micHighPass.connect(micLowPass);
+  micLowPass.connect(micCompressor);
+  if (studioProfile || podcastProfile) {
+    micCompressor.connect(micLowTone);
+    micLowTone.connect(micPresence);
+    micPresence.connect(mixDestination);
+  } else {
+    micCompressor.connect(mixDestination);
+  }
+}
+
 function ensureAudioMix() {
   if (!mediaStream && !backgroundMusic.src) return null;
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -316,6 +385,7 @@ function ensureAudioMix() {
     micGain = audioContext.createGain();
     micGain.connect(mixDestination);
   }
+  createMicFilters();
   if (!musicGain) {
     musicGain = audioContext.createGain();
     musicGain.connect(mixDestination);
@@ -335,6 +405,7 @@ function ensureAudioMix() {
   micGain.gain.value = Number(audioLevel.value) / 100;
   musicGain.gain.value = Number(musicVolume.value) / 100;
   audioContext.resume();
+  applyAudioProfileToGraph();
   return mixDestination.stream;
 }
 
@@ -342,7 +413,7 @@ function getSceneStream() {
   const canvasStream = sceneCanvas.captureStream(30);
   const stream = new MediaStream(canvasStream.getVideoTracks());
 
-  if (backgroundMusic.src) {
+  if (mediaStream || backgroundMusic.src) {
     const mixedStream = ensureAudioMix();
     mixedStream?.getAudioTracks().forEach((track) => stream.addTrack(track));
   } else if (mediaStream) {
@@ -373,6 +444,7 @@ async function applyLiveAudioProfile() {
     return;
   }
   if (micGain) micGain.gain.value = Number(audioLevel.value) / 100;
+  applyAudioProfileToGraph();
   studioStatus.textContent =
     `Perfil global aplicado: ${audioProfile.options[audioProfile.selectedIndex].text} · ` +
     `nivel ${audioLevel.value}%.`;
