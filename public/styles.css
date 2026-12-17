@@ -442,6 +442,41 @@ button:disabled {
   margin-top: 0;
 }
 
+.audio-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.audio-profile-option {
+  display: grid;
+  min-height: 72px;
+  margin: 0;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+  border: 1px solid #34483a;
+  background: #19231b;
+  box-shadow: none;
+  color: #d7e1e9;
+}
+
+.audio-profile-option span {
+  color: #a7e4ba;
+  font-size: 21px;
+  line-height: 1;
+}
+
+.audio-profile-option small {
+  color: #c2ced7;
+  font-size: 11px;
+}
+
+.audio-profile-option.active {
+  border-color: #57b87a;
+  background: #20332a;
+}
+
 .recording-link {
   color: #a7e4ba;
   font-weight: 800;

@@ -42,7 +42,7 @@
           </label>
           <label>
             Perfil global de audio
-            <select id="audio-profile">
+            <select id="audio-profile" hidden>
               <option value="natural" selected>Natural</option>
               <option value="echo">Microfone sem eco</option>
               <option value="stereo">Som stereo</option>
@@ -51,10 +51,24 @@
               <option value="podcast">Podcast</option>
               <option value="live">Transmissao ao vivo</option>
             </select>
+            <div id="audio-profile-grid" class="audio-profile-grid">
+              <button type="button" class="audio-profile-option active" data-profile="natural" aria-pressed="true"><span>◉</span><small>Natural</small></button>
+              <button type="button" class="audio-profile-option" data-profile="echo" aria-pressed="false"><span>⌁</span><small>Sem eco</small></button>
+              <button type="button" class="audio-profile-option" data-profile="stereo" aria-pressed="false"><span>◫</span><small>Stereo</small></button>
+              <button type="button" class="audio-profile-option" data-profile="open" aria-pressed="false"><span>◌</span><small>Som aberto</small></button>
+              <button type="button" class="audio-profile-option" data-profile="studio" aria-pressed="false"><span>◆</span><small>Estudio</small></button>
+              <button type="button" class="audio-profile-option" data-profile="podcast" aria-pressed="false"><span>●</span><small>Podcast</small></button>
+              <button type="button" class="audio-profile-option" data-profile="live" aria-pressed="false"><span>◉</span><small>Ao vivo</small></button>
+            </div>
           </label>
           <label>
             Nivel geral
-            <input id="audio-level" type="range" min="50" max="150" value="100" />
+            <select id="audio-level">
+              <option value="75">Leve</option>
+              <option value="100" selected>Normal</option>
+              <option value="125">Forte</option>
+              <option value="150">Maximo</option>
+            </select>
           </label>
           <label>
             Tamanho da camera
@@ -69,8 +83,30 @@
             </select>
           </label>
           <label>
-            Imagem de fundo
-            <input id="background-file" type="file" accept="image/*" />
+            Adicionar imagens de fundo
+            <input id="background-file" type="file" accept="image/*" multiple />
+          </label>
+          <label>
+            Qualidade da camera
+            <select id="camera-quality">
+              <option value="720">720p — leve</option>
+              <option value="1080" selected>1080p — alta qualidade</option>
+            </select>
+          </label>
+          <label>
+            Taxa de quadros
+            <select id="camera-fps">
+              <option value="30" selected>30 FPS — equilibrado</option>
+              <option value="60">60 FPS — mais fluido</option>
+            </select>
+          </label>
+          <label>
+            Aparencia da camera
+            <select id="camera-look">
+              <option value="natural" selected>Natural</option>
+              <option value="studio">Estudio suave</option>
+              <option value="vivid">Mais viva</option>
+            </select>
           </label>
           <label>
             Remocao do fundo
@@ -80,6 +116,22 @@
             </select>
           </label>
           <label>
+            Qualidade do recorte
+            <select id="segmentation-quality">
+              <option value="balanced" selected>Equilibrado</option>
+              <option value="clean">Bordas mais limpas</option>
+            </select>
+          </label>
+          <label>
+            Fundos salvos
+            <select id="saved-backgrounds">
+              <option value="">Nenhum fundo salvo</option>
+            </select>
+          </label>
+          <button id="save-background" type="button" disabled>Salvar fundos selecionados</button>
+          <button id="use-background" type="button" disabled>Usar fundo salvo</button>
+          <button id="remove-background" type="button" disabled>Excluir fundo salvo</button>
+          <label>
             Imagem ou video ao lado
             <input id="media-file" type="file" accept="image/*,video/*" />
           </label>
@@ -87,10 +139,19 @@
             Musica de fundo
             <input id="music-file" type="file" accept="audio/*" />
           </label>
+          <label>
+            Musicas salvas
+            <select id="saved-music">
+              <option value="">Nenhuma musica salva</option>
+            </select>
+          </label>
+          <button id="save-music" type="button" disabled>Salvar musica atual</button>
+          <button id="use-music" type="button" disabled>Usar musica salva</button>
+          <button id="remove-music" type="button" disabled>Excluir musica salva</button>
           <button id="music-toggle" type="button" disabled>Reproduzir musica</button>
           <label>
             Volume da musica
-            <input id="music-volume" type="range" min="0" max="100" value="25" />
+            <input id="music-volume" type="range" min="0" max="150" value="25" />
           </label>
           <label>
             Camera

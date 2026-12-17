@@ -18,12 +18,25 @@ const copyRoomLink = document.querySelector("#copy-room-link");
 const layoutSelect = document.querySelector("#layout-select");
 const audioProfile = document.querySelector("#audio-profile");
 const audioLevel = document.querySelector("#audio-level");
+const audioProfileGrid = document.querySelector("#audio-profile-grid");
 const cameraSize = document.querySelector("#camera-size");
 const cameraMirror = document.querySelector("#camera-mirror");
+const cameraQuality = document.querySelector("#camera-quality");
+const cameraFps = document.querySelector("#camera-fps");
+const cameraLook = document.querySelector("#camera-look");
 const backgroundFile = document.querySelector("#background-file");
 const backgroundMode = document.querySelector("#background-mode");
+const segmentationQuality = document.querySelector("#segmentation-quality");
+const savedBackgrounds = document.querySelector("#saved-backgrounds");
+const saveBackgroundButton = document.querySelector("#save-background");
+const useBackgroundButton = document.querySelector("#use-background");
+const removeBackgroundButton = document.querySelector("#remove-background");
 const mediaFile = document.querySelector("#media-file");
 const musicFile = document.querySelector("#music-file");
+const savedMusic = document.querySelector("#saved-music");
+const saveMusicButton = document.querySelector("#save-music");
+const useMusicButton = document.querySelector("#use-music");
+const removeMusicButton = document.querySelector("#remove-music");
 const musicToggle = document.querySelector("#music-toggle");
 const musicVolume = document.querySelector("#music-volume");
 const backgroundMusic = new Audio();
@@ -36,8 +49,13 @@ let previewMode = "camera";
 let backgroundImage = null;
 let mediaKind = null;
 let backgroundObjectUrl = null;
+let currentBackgroundBlob = null;
+let currentBackgroundName = "";
+let selectedBackgroundFiles = [];
 let mediaObjectUrl = null;
 let musicObjectUrl = null;
+let currentMusicBlob = null;
+let currentMusicName = "";
 let audioContext = null;
 let mixDestination = null;
 let micSource = null;
@@ -113,7 +131,16 @@ function getAudioProfileConstraints() {
   return profiles[audioProfile.value] || profiles.natural;
 }
 
-function drawCover(source, x, y, width, height, mirrorX = false, mirrorY = false) {
+function drawCover(
+  source,
+  x,
+  y,
+  width,
+  height,
+  mirrorX = false,
+  mirrorY = false,
+  filter = "none"
+) {
   const sourceWidth = source.videoWidth || source.naturalWidth || source.width;
   const sourceHeight = source.videoHeight || source.naturalHeight || source.height;
   if (!sourceWidth || !sourceHeight) return;
@@ -125,6 +152,7 @@ function drawCover(source, x, y, width, height, mirrorX = false, mirrorY = false
   const drawY = y + (height - drawHeight) / 2;
 
   sceneContext.save();
+  sceneContext.filter = filter;
   sceneContext.beginPath();
   sceneContext.rect(x, y, width, height);
   sceneContext.clip();
@@ -145,18 +173,52 @@ function drawCover(source, x, y, width, height, mirrorX = false, mirrorY = false
   sceneContext.restore();
 }
 
-function drawPreview(x, y, width, height, mirrorX = false, mirrorY = false) {
+function drawPreview(
+  x,
+  y,
+  width,
+  height,
+  mirrorX = false,
+  mirrorY = false,
+  filter = "none"
+) {
   if (preview.readyState < 2 || !preview.videoWidth || !preview.videoHeight) {
     return false;
   }
-  drawCover(preview, x, y, width, height, mirrorX, mirrorY);
+  drawCover(preview, x, y, width, height, mirrorX, mirrorY, filter);
   return true;
 }
 
 function drawCamera(x, y, width, height) {
   const mirrorX = cameraMirror.value === "horizontal";
   const mirrorY = cameraMirror.value === "vertical";
-  return drawPreview(x, y, width, height, mirrorX, mirrorY);
+  const filters = {
+    natural: "none",
+    studio: "brightness(1.04) contrast(1.08) saturate(0.92)",
+    vivid: "brightness(1.03) contrast(1.12) saturate(1.18)",
+  };
+  if (backgroundMode.value === "remove" && personCutout) {
+    drawCover(
+      personCutout,
+      x,
+      y,
+      width,
+      height,
+      mirrorX,
+      mirrorY,
+      filters[cameraLook.value] || "none"
+    );
+    return true;
+  }
+  return drawPreview(
+    x,
+    y,
+    width,
+    height,
+    mirrorX,
+    mirrorY,
+    filters[cameraLook.value] || "none"
+  );
 }
 
 function drawMedia(x, y, width, height) {
@@ -195,6 +257,10 @@ function onSegmentationResults(results) {
   personContext.clearRect(0, 0, personCanvas.width, personCanvas.height);
   personContext.drawImage(preview, 0, 0, personCanvas.width, personCanvas.height);
   personContext.globalCompositeOperation = "destination-in";
+  personContext.filter =
+    segmentationQuality.value === "clean"
+      ? "blur(1.2px) contrast(1.28)"
+      : "blur(0.55px) contrast(1.12)";
   personContext.drawImage(
     results.segmentationMask,
     0,
@@ -202,6 +268,7 @@ function onSegmentationResults(results) {
     personCanvas.width,
     personCanvas.height
   );
+  personContext.filter = "none";
   personContext.globalCompositeOperation = "source-over";
   personCutout = personCanvas;
 }
@@ -259,12 +326,7 @@ function drawScene() {
     const cameraHeight = height * 0.76 * scale;
     const cameraX = width * 0.74 - cameraWidth / 2;
     const cameraY = height * 0.5 - cameraHeight / 2;
-    if (backgroundMode.value === "remove" && personCutout) {
-      drawCover(personCutout, cameraX, cameraY, cameraWidth, cameraHeight);
-    } else {
-      drawCamera(cameraX, cameraY, cameraWidth, cameraHeight);
-    }
-    if (backgroundMode.value === "remove") segmentPreview();
+    drawCamera(cameraX, cameraY, cameraWidth, cameraHeight);
   } else if (layout === "side") {
     const scale = Number(cameraSize.value) / 100;
     const cameraWidth = width * 0.62 * scale;
@@ -297,6 +359,8 @@ function drawScene() {
     } else {
       drawPreview(0, 0, width, height);
     }
+
+    if (backgroundMode.value === "remove") segmentPreview();
   }
 
   requestAnimationFrame(drawScene);
@@ -455,8 +519,25 @@ async function applyLiveAudioProfile() {
   });
 }
 
+function updateAudioProfileButtons() {
+  audioProfileGrid.querySelectorAll("[data-profile]").forEach((button) => {
+    const active = button.dataset.profile === audioProfile.value;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+}
+
+audioProfileGrid.querySelectorAll("[data-profile]").forEach((button) => {
+  button.addEventListener("click", () => {
+    audioProfile.value = button.dataset.profile;
+    updateAudioProfileButtons();
+    applyLiveAudioProfile();
+  });
+});
+
 audioProfile.addEventListener("change", applyLiveAudioProfile);
 audioLevel.addEventListener("change", applyLiveAudioProfile);
+updateAudioProfileButtons();
 
 layoutSelect.addEventListener("change", () => {
   studioStatus.textContent = `Layout aplicado: ${layoutSelect.options[layoutSelect.selectedIndex].text}.`;
@@ -551,6 +632,11 @@ async function listDevices() {
   const devices = await navigator.mediaDevices.enumerateDevices();
   const cameras = devices.filter((device) => device.kind === "videoinput");
   const microphones = devices.filter((device) => device.kind === "audioinput");
+  const selectedCamera = cameraSelect.value;
+  const selectedMicrophone = microphoneSelect.value;
+  const selectedCameraLabel = cameraSelect.selectedOptions[0]?.textContent;
+  const selectedMicrophoneLabel =
+    microphoneSelect.selectedOptions[0]?.textContent;
 
   cameraSelect.replaceChildren();
   microphoneSelect.replaceChildren();
@@ -563,6 +649,39 @@ async function listDevices() {
   for (const microphone of microphones) {
     microphoneSelect.add(new Option(microphone.label || "Microfone", microphone.deviceId));
   }
+
+  const cameraOption = [...cameraSelect.options].find(
+    (option) =>
+      option.value === selectedCamera ||
+      option.textContent === selectedCameraLabel
+  );
+  if (cameraOption) {
+    cameraSelect.value = cameraOption.value;
+  }
+  const microphoneOption = [...microphoneSelect.options].find(
+    (option) =>
+      option.value === selectedMicrophone ||
+      option.textContent === selectedMicrophoneLabel
+  );
+  if (microphoneOption) {
+    microphoneSelect.value = microphoneOption.value;
+  }
+}
+
+function getCameraConstraints() {
+  const quality = cameraQuality.value === "1080"
+    ? { width: { ideal: 1920 }, height: { ideal: 1080 } }
+    : { width: { ideal: 1280 }, height: { ideal: 720 } };
+  const frameRate = Number(cameraFps.value) || 30;
+  return {
+    ...quality,
+    frameRate: { ideal: frameRate, max: frameRate },
+  };
+}
+
+function setSceneResolution(width, height) {
+  sceneCanvas.width = width || 1280;
+  sceneCanvas.height = height || 720;
 }
 
 async function startMedia() {
@@ -579,9 +698,12 @@ async function startMedia() {
     resetAudioMix();
 
     mediaStream = await navigator.mediaDevices.getUserMedia({
-      video: cameraSelect.value
-        ? { deviceId: { exact: cameraSelect.value }, width: { ideal: 1280 }, height: { ideal: 720 } }
-        : { width: { ideal: 1280 }, height: { ideal: 720 } },
+      video: {
+        ...getCameraConstraints(),
+        ...(cameraSelect.value
+          ? { deviceId: { exact: cameraSelect.value } }
+          : {}),
+      },
       audio: {
         ...(microphoneSelect.value
           ? { deviceId: { exact: microphoneSelect.value } }
@@ -597,9 +719,14 @@ async function startMedia() {
     placeholder.hidden = true;
     recordButton.disabled = false;
     shareScreenButton.disabled = false;
-    studioStatus.textContent = "Camera e microfone ativos.";
+    const videoSettings = mediaStream.getVideoTracks()[0]?.getSettings() || {};
+    setSceneResolution(videoSettings.width, videoSettings.height);
     await applyLiveAudioProfile();
     await listDevices();
+    studioStatus.textContent =
+      `Camera ativa — ${videoSettings.width || 1280}x${videoSettings.height || 720} ` +
+      `@${Math.round(videoSettings.frameRate || 30)} FPS · ` +
+      `${audioProfile.options[audioProfile.selectedIndex].text}.`;
   } catch (error) {
     studioStatus.textContent = `Nao foi possivel ativar os dispositivos: ${error.message}`;
   }
@@ -607,6 +734,8 @@ async function startMedia() {
 
 cameraSelect.addEventListener("change", startMedia);
 microphoneSelect.addEventListener("change", startMedia);
+cameraQuality.addEventListener("change", startMedia);
+cameraFps.addEventListener("change", startMedia);
 startPreview.addEventListener("click", startMedia);
 
 recordButton.addEventListener("click", () => {
@@ -682,21 +811,119 @@ shareScreenButton.addEventListener("click", async () => {
   }
 });
 
-backgroundFile.addEventListener("change", () => {
-  const file = backgroundFile.files[0];
-  if (!file) return;
+function loadBackgroundBlob(blob, name) {
+  if (!blob) return;
+  currentBackgroundBlob = blob;
+  currentBackgroundName = name || "fundo";
   if (backgroundObjectUrl) URL.revokeObjectURL(backgroundObjectUrl);
-  backgroundObjectUrl = URL.createObjectURL(file);
+  backgroundObjectUrl = URL.createObjectURL(blob);
   const image = new Image();
   image.onload = () => {
     backgroundImage = image;
+    saveBackgroundButton.disabled = false;
     studioStatus.textContent = "Imagem de fundo aplicada.";
   };
   image.onerror = () => {
     studioStatus.textContent = "Nao foi possivel abrir essa imagem.";
   };
   image.src = backgroundObjectUrl;
+}
+
+backgroundFile.addEventListener("change", () => {
+  selectedBackgroundFiles = [...backgroundFile.files];
+  if (selectedBackgroundFiles.length === 0) return;
+  const file = selectedBackgroundFiles[0];
+  loadBackgroundBlob(file, file.name);
 });
+
+async function loadSavedBackgrounds() {
+  if (!window.MJRecordingStore) return;
+  try {
+    const backgrounds = await window.MJRecordingStore.listBackgrounds();
+    savedBackgrounds.replaceChildren(
+      new Option("Nenhum fundo salvo", "")
+    );
+    backgrounds
+      .sort((a, b) => b.savedAt - a.savedAt)
+      .forEach((background) => {
+        savedBackgrounds.add(
+          new Option(background.name || "Fundo salvo", background.key)
+        );
+      });
+    updateSavedBackgroundButtons();
+  } catch (error) {
+    studioStatus.textContent =
+      `Nao foi possivel carregar os fundos salvos: ${error.message}`;
+  }
+}
+
+function updateSavedBackgroundButtons() {
+  const hasSelection = Boolean(savedBackgrounds.value);
+  useBackgroundButton.disabled = !hasSelection;
+  removeBackgroundButton.disabled = !hasSelection;
+}
+
+savedBackgrounds.addEventListener("change", updateSavedBackgroundButtons);
+
+saveBackgroundButton.addEventListener("click", async () => {
+  const filesToSave = selectedBackgroundFiles.length > 0
+    ? selectedBackgroundFiles
+    : currentBackgroundBlob
+      ? [{ blob: currentBackgroundBlob, name: currentBackgroundName }]
+      : [];
+  if (filesToSave.length === 0) return;
+  saveBackgroundButton.disabled = true;
+  try {
+    await Promise.all(
+      filesToSave.map((file) =>
+        window.MJRecordingStore.saveBackground(
+          file.blob || file,
+          file.name || currentBackgroundName
+        )
+      )
+    );
+    await loadSavedBackgrounds();
+    studioStatus.textContent =
+      `${filesToSave.length} fundo(s) salvo(s) para reutilizar.`;
+  } catch (error) {
+    studioStatus.textContent = `Nao foi possivel salvar o fundo: ${error.message}`;
+  } finally {
+    saveBackgroundButton.disabled = !currentBackgroundBlob;
+  }
+});
+
+useBackgroundButton.addEventListener("click", async () => {
+  if (!savedBackgrounds.value) return;
+  useBackgroundButton.disabled = true;
+  try {
+    const saved = await window.MJRecordingStore.getBackground(
+      savedBackgrounds.value
+    );
+    if (!saved?.blob) throw new Error("Fundo salvo nao encontrado.");
+    loadBackgroundBlob(saved.blob, saved.name);
+    studioStatus.textContent = "Fundo salvo aplicado.";
+  } catch (error) {
+    studioStatus.textContent = `Nao foi possivel usar o fundo: ${error.message}`;
+  } finally {
+    updateSavedBackgroundButtons();
+  }
+});
+
+removeBackgroundButton.addEventListener("click", async () => {
+  if (!savedBackgrounds.value) return;
+  removeBackgroundButton.disabled = true;
+  try {
+    await window.MJRecordingStore.removeBackground(savedBackgrounds.value);
+    await loadSavedBackgrounds();
+    studioStatus.textContent = "Fundo salvo excluido.";
+  } catch (error) {
+    studioStatus.textContent = `Nao foi possivel excluir o fundo: ${error.message}`;
+  } finally {
+    updateSavedBackgroundButtons();
+  }
+});
+
+loadSavedBackgrounds();
 
 mediaFile.addEventListener("change", () => {
   const file = mediaFile.files[0];
@@ -719,17 +946,95 @@ mediaFile.addEventListener("change", () => {
   studioStatus.textContent = "Imagem ou video ao lado carregado.";
 });
 
-musicFile.addEventListener("change", () => {
-  const file = musicFile.files[0];
-  if (!file) return;
+function loadMusicBlob(blob, name) {
+  if (!blob) return;
+  currentMusicBlob = blob;
+  currentMusicName = name || "musica";
   if (musicObjectUrl) URL.revokeObjectURL(musicObjectUrl);
-  musicObjectUrl = URL.createObjectURL(file);
+  musicObjectUrl = URL.createObjectURL(blob);
   backgroundMusic.src = musicObjectUrl;
   backgroundMusic.load();
   musicToggle.disabled = false;
+  saveMusicButton.disabled = false;
   musicToggle.textContent = "Reproduzir musica";
   studioStatus.textContent = "Musica de fundo carregada.";
+}
+
+musicFile.addEventListener("change", () => {
+  const file = musicFile.files[0];
+  if (!file) return;
+  loadMusicBlob(file, file.name);
 });
+
+async function loadSavedMusic() {
+  if (!window.MJRecordingStore) return;
+  try {
+    const musicItems = await window.MJRecordingStore.listMusic();
+    savedMusic.replaceChildren(new Option("Nenhuma musica salva", ""));
+    musicItems
+      .sort((a, b) => b.savedAt - a.savedAt)
+      .forEach((music) => {
+        savedMusic.add(new Option(music.name || "Musica salva", music.key));
+      });
+    updateSavedMusicButtons();
+  } catch (error) {
+    studioStatus.textContent =
+      `Nao foi possivel carregar as musicas: ${error.message}`;
+  }
+}
+
+function updateSavedMusicButtons() {
+  const hasSelection = Boolean(savedMusic.value);
+  useMusicButton.disabled = !hasSelection;
+  removeMusicButton.disabled = !hasSelection;
+}
+
+savedMusic.addEventListener("change", updateSavedMusicButtons);
+
+saveMusicButton.addEventListener("click", async () => {
+  if (!currentMusicBlob) return;
+  saveMusicButton.disabled = true;
+  try {
+    await window.MJRecordingStore.saveMusic(currentMusicBlob, currentMusicName);
+    await loadSavedMusic();
+    studioStatus.textContent = "Musica salva para reutilizar.";
+  } catch (error) {
+    studioStatus.textContent = `Nao foi possivel salvar a musica: ${error.message}`;
+  } finally {
+    saveMusicButton.disabled = !currentMusicBlob;
+  }
+});
+
+useMusicButton.addEventListener("click", async () => {
+  if (!savedMusic.value) return;
+  useMusicButton.disabled = true;
+  try {
+    const saved = await window.MJRecordingStore.getMusic(savedMusic.value);
+    if (!saved?.blob) throw new Error("Musica salva nao encontrada.");
+    loadMusicBlob(saved.blob, saved.name);
+    studioStatus.textContent = "Musica salva aplicada.";
+  } catch (error) {
+    studioStatus.textContent = `Nao foi possivel usar a musica: ${error.message}`;
+  } finally {
+    updateSavedMusicButtons();
+  }
+});
+
+removeMusicButton.addEventListener("click", async () => {
+  if (!savedMusic.value) return;
+  removeMusicButton.disabled = true;
+  try {
+    await window.MJRecordingStore.removeMusic(savedMusic.value);
+    await loadSavedMusic();
+    studioStatus.textContent = "Musica salva excluida.";
+  } catch (error) {
+    studioStatus.textContent = `Nao foi possivel excluir a musica: ${error.message}`;
+  } finally {
+    updateSavedMusicButtons();
+  }
+});
+
+loadSavedMusic();
 
 musicToggle.addEventListener("click", async () => {
   try {
