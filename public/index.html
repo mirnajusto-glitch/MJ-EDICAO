@@ -26,6 +26,40 @@
           <input id="video" name="video" type="file" accept="video/*" required />
         </label>
 
+        <section id="source-preview" class="source-preview" hidden>
+          <div class="source-video-frame">
+            <video id="source-video" controls playsinline></video>
+          </div>
+          <div class="source-editor-controls">
+            <div class="timeline-heading">
+              <strong>Pre-visualizacao</strong>
+              <span id="source-time">00:00 / 00:00</span>
+            </div>
+            <input id="timeline" class="timeline" type="range" min="0" max="0" step="0.1" value="0" aria-label="Navegar pelo video" />
+            <div id="trim-controls" class="trim-controls">
+              <label>
+                Inicio do trecho (s)
+                <input id="trim-start" type="number" min="0" step="0.1" value="0" />
+              </label>
+              <button id="mark-start" class="marker-button" type="button">Marcar inicio atual</button>
+              <label>
+                Fim do trecho (s)
+                <input id="trim-end" type="number" min="0" step="0.1" value="0" />
+              </label>
+              <button id="mark-end" class="marker-button" type="button">Marcar fim atual</button>
+            </div>
+            <small>Os cortes serao criados somente dentro deste trecho.</small>
+          </div>
+        </section>
+
+        <nav class="edit-toolbar" aria-label="Ferramentas de edicao">
+          <button type="button" class="tool-button" data-target="trim-controls"><span class="tool-icon" aria-hidden="true">✂</span><span>Cortar</span></button>
+          <button type="button" class="tool-button" data-target="output-format"><span class="tool-icon" aria-hidden="true">▣</span><span>Formato</span></button>
+          <button type="button" class="tool-button" data-target="captions-mode"><span class="tool-icon" aria-hidden="true">CC</span><span>Legenda</span></button>
+          <button type="button" class="tool-button" data-target="voice-mode"><span class="tool-icon" aria-hidden="true">♪</span><span>Audio</span></button>
+          <button type="button" class="tool-button" data-target="beauty-mode"><span class="tool-icon" aria-hidden="true">✦</span><span>Filtros</span></button>
+        </nav>
+
         <div class="options">
           <label>
             Duracao de cada corte
@@ -48,6 +82,15 @@
               <option value="low">Leve</option>
               <option value="medium" selected>Equilibrado</option>
               <option value="high">Alta qualidade</option>
+            </select>
+          </label>
+
+          <label>
+            Formato de saida
+            <select id="output-format">
+              <option value="vertical" selected>Vertical 9:16 — Reels / Shorts</option>
+              <option value="square">Quadrado 1:1</option>
+              <option value="landscape">Horizontal 16:9</option>
             </select>
           </label>
 

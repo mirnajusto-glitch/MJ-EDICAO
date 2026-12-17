@@ -382,7 +382,8 @@ async function renderCut(
   beautyMode = "none",
   skinTone = "none",
   voiceMode = "none",
-  voiceEffect = "none"
+  voiceEffect = "none",
+  outputFormat = "vertical"
 ) {
   const bitrate = quality === "low" ? "900k" : quality === "high" ? "2500k" : "1500k";
   const beautyFilters = [];
@@ -396,9 +397,13 @@ async function renderCut(
   } else if (skinTone === "cool") {
     beautyFilters.push("colorbalance=rs=-.04:gs=.01:bs=.06");
   }
+  const formatFilters = {
+    vertical: ["scale=-2:1280", "crop=720:1280"],
+    square: ["scale=720:720:force_original_aspect_ratio=increase", "crop=720:720"],
+    landscape: ["scale=1280:720:force_original_aspect_ratio=increase", "crop=1280:720"],
+  };
   const baseFilter = [
-    "scale=-2:1280",
-    "crop=720:1280",
+    ...(formatFilters[outputFormat] || formatFilters.vertical),
     "setsar=1",
     "fps=30",
     ...beautyFilters,
@@ -504,6 +509,25 @@ app.post("/api/process", upload.single("video"), async (req, res) => {
       throw new Error("Nao foi possivel ler a duracao do video.");
     }
 
+    const rangeStart = req.body.rangeStart === undefined
+      ? 0
+      : Number(req.body.rangeStart);
+    const rangeEnd = req.body.rangeEnd === undefined
+      ? duration
+      : Number(req.body.rangeEnd);
+    if (
+      !Number.isFinite(rangeStart) ||
+      !Number.isFinite(rangeEnd) ||
+      rangeStart < 0 ||
+      rangeEnd <= rangeStart ||
+      rangeEnd > duration
+    ) {
+      const error = new Error("O inicio e o fim do trecho devem estar dentro da duracao do video.");
+      error.statusCode = 400;
+      throw error;
+    }
+    const rangeDuration = rangeEnd - rangeStart;
+
     const targetSeconds = Math.min(
       60,
       Math.max(15, seconds(req.body.cutLength || 30))
@@ -515,6 +539,9 @@ app.post("/api/process", upload.single("video"), async (req, res) => {
       1,
       Math.min(12, Math.floor(seconds(req.body.cutCount || 6)))
     );
+    const outputFormat = ["vertical", "square", "landscape"].includes(req.body.outputFormat)
+      ? req.body.outputFormat
+      : "vertical";
     let captionSegments = [];
     if (req.body.captionsMode === "whisper") {
       try {
@@ -524,7 +551,10 @@ app.post("/api/process", upload.single("video"), async (req, res) => {
       }
     }
 
-    const usableCount = Math.min(requestedCount, Math.floor(duration / targetSeconds));
+    const usableCount = Math.min(
+      requestedCount,
+      Math.max(1, Math.floor(rangeDuration / targetSeconds))
+    );
     const count = Math.max(1, usableCount);
     const cuts = [];
     const selectionMode = req.body.selectionMode === "equal" ? "equal" : "balanced";
@@ -532,31 +562,36 @@ app.post("/api/process", upload.single("video"), async (req, res) => {
 
     if (selectionMode === "balanced") {
       const highlights = await detectHighlights(req.file.path, duration);
-      if (highlights.length > 0) {
+      const highlightsInRange = highlights.filter(
+        (highlight) => highlight >= rangeStart && highlight <= rangeEnd
+      );
+      if (highlightsInRange.length > 0) {
         for (let index = 0; index < count; index += 1) {
           const desiredIndex = Math.floor(
-            (index + 0.5) * highlights.length / count
+            (index + 0.5) * highlightsInRange.length / count
           );
-          candidateStarts.push(highlights[Math.min(desiredIndex, highlights.length - 1)]);
+          candidateStarts.push(
+            highlightsInRange[Math.min(desiredIndex, highlightsInRange.length - 1)]
+          );
         }
       }
     }
 
     if (candidateStarts.length < count) {
-      const step = duration / (count + 1);
+      const step = rangeDuration / (count + 1);
       candidateStarts = Array.from({ length: count }, (_value, index) =>
-        step * (index + 1)
+        rangeStart + step * (index + 1)
       );
     }
 
     for (let index = 0; index < count; index += 1) {
       const desiredStart = candidateStarts[index] - targetSeconds / 2;
-      const desiredDuration = Math.min(targetSeconds, duration);
+      const desiredDuration = Math.min(targetSeconds, rangeDuration);
       const start = Math.min(
-        Math.max(0, desiredStart),
-        Math.max(0, duration - desiredDuration)
+        Math.max(rangeStart, desiredStart),
+        Math.max(rangeStart, rangeEnd - desiredDuration)
       );
-      const actualDuration = Math.min(desiredDuration, duration - start);
+      const actualDuration = Math.min(desiredDuration, rangeEnd - start);
       const fileName = `corte-${String(index + 1).padStart(2, "0")}.mp4`;
       const output = path.join(jobDir, fileName);
       await renderCut(
@@ -571,7 +606,8 @@ app.post("/api/process", upload.single("video"), async (req, res) => {
         req.body.beautyMode || "none",
         req.body.skinTone || "none",
         req.body.voiceMode || "none",
-        req.body.voiceEffect || "none"
+        req.body.voiceEffect || "none",
+        outputFormat
       );
       cuts.push({
         title: `Corte ${index + 1}`,
@@ -582,11 +618,20 @@ app.post("/api/process", upload.single("video"), async (req, res) => {
     }
 
     await fsp.unlink(req.file.path).catch(() => {});
-    res.json({ jobId, duration: Number(duration.toFixed(2)), cuts });
+    res.json({
+      jobId,
+      duration: Number(duration.toFixed(2)),
+      range: {
+        start: Number(rangeStart.toFixed(2)),
+        end: Number(rangeEnd.toFixed(2)),
+      },
+      format: outputFormat,
+      cuts,
+    });
   } catch (error) {
     await fsp.unlink(req.file.path).catch(() => {});
     await fsp.rm(jobDir, { recursive: true, force: true }).catch(() => {});
-    res.status(500).json({
+    res.status(error.statusCode || 500).json({
       error: error.message || "Falha ao processar o video.",
     });
   }

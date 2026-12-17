@@ -121,6 +121,118 @@ form {
   opacity: 0;
 }
 
+.source-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 16px;
+  margin-top: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  background: #100d18;
+  padding: 14px;
+}
+
+.source-preview[hidden] {
+  display: none;
+}
+
+.source-video-frame {
+  overflow: hidden;
+  align-self: stretch;
+  min-height: 220px;
+  border-radius: 12px;
+  background: #050408;
+}
+
+.source-video-frame video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 220px;
+  max-height: 360px;
+  object-fit: contain;
+}
+
+.source-editor-controls {
+  display: grid;
+  align-content: center;
+  gap: 12px;
+}
+
+.timeline-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: #e8dfeb;
+}
+
+.timeline-heading span,
+.source-editor-controls > small {
+  color: #b9adc1;
+}
+
+.timeline {
+  min-height: 26px;
+  accent-color: #f84f9a;
+  padding: 0;
+}
+
+.trim-controls {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.trim-controls label {
+  display: grid;
+  gap: 6px;
+  color: #c7cddb;
+  font-size: 13px;
+}
+
+.marker-button {
+  width: auto;
+  min-height: 42px;
+  margin: 0;
+  padding: 0 12px;
+  background: #251b30;
+  box-shadow: none;
+}
+
+.edit-toolbar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.tool-button {
+  display: grid;
+  min-height: 72px;
+  margin: 0;
+  place-items: center;
+  align-content: center;
+  gap: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #17111f;
+  box-shadow: none;
+  font-size: 12px;
+}
+
+.tool-button:hover,
+.tool-button:focus-visible {
+  border-color: #f84f9a;
+  background: #25182d;
+}
+
+.tool-icon {
+  color: #ff91bf;
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1;
+}
+
 .options {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -368,6 +480,30 @@ button:disabled {
 @media (max-width: 650px) {
   .options {
     grid-template-columns: 1fr;
+  }
+
+  .source-preview {
+    grid-template-columns: 1fr;
+  }
+
+  .source-video-frame,
+  .source-video-frame video {
+    min-height: 190px;
+  }
+
+  .edit-toolbar {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .tool-button {
+    min-height: 62px;
+    padding: 4px;
+    font-size: 10px;
+  }
+
+  .trim-controls {
+    grid-template-columns: 1fr 1fr;
   }
 
   .studio-grid {
