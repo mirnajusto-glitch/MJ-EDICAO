@@ -21,7 +21,10 @@
 
       <section class="studio-grid">
         <article class="preview-card">
-          <video id="preview" autoplay muted playsinline></video>
+          <canvas id="scene-canvas" width="1280" height="720"></canvas>
+          <video id="preview" autoplay muted playsinline hidden></video>
+          <video id="media-video" muted playsinline loop hidden></video>
+          <img id="media-image" hidden alt="" />
           <div id="preview-placeholder">Camera desligada</div>
         </article>
 
@@ -30,6 +33,7 @@
             Layout
             <select id="layout-select">
               <option value="camera" selected>Camera principal</option>
+              <option value="background">Camera sobre imagem de fundo</option>
               <option value="side">Camera ao lado da tela</option>
               <option value="grid">Grade para convidados</option>
               <option value="fullscreen">Tela cheia</option>
@@ -47,6 +51,23 @@
           <label>
             Nivel geral
             <input id="audio-level" type="range" min="50" max="150" value="100" />
+          </label>
+          <label>
+            Imagem de fundo
+            <input id="background-file" type="file" accept="image/*" />
+          </label>
+          <label>
+            Imagem ou video ao lado
+            <input id="media-file" type="file" accept="image/*,video/*" />
+          </label>
+          <label>
+            Musica de fundo
+            <input id="music-file" type="file" accept="audio/*" />
+          </label>
+          <button id="music-toggle" type="button" disabled>Reproduzir musica</button>
+          <label>
+            Volume da musica
+            <input id="music-volume" type="range" min="0" max="100" value="25" />
           </label>
           <label>
             Camera

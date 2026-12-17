@@ -1,4 +1,8 @@
 const preview = document.querySelector("#preview");
+const sceneCanvas = document.querySelector("#scene-canvas");
+const sceneContext = sceneCanvas.getContext("2d");
+const mediaVideo = document.querySelector("#media-video");
+const mediaImage = document.querySelector("#media-image");
 const placeholder = document.querySelector("#preview-placeholder");
 const cameraSelect = document.querySelector("#camera-select");
 const microphoneSelect = document.querySelector("#microphone-select");
@@ -12,14 +16,160 @@ const copyRoomLink = document.querySelector("#copy-room-link");
 const layoutSelect = document.querySelector("#layout-select");
 const audioProfile = document.querySelector("#audio-profile");
 const audioLevel = document.querySelector("#audio-level");
+const backgroundFile = document.querySelector("#background-file");
+const mediaFile = document.querySelector("#media-file");
+const musicFile = document.querySelector("#music-file");
+const musicToggle = document.querySelector("#music-toggle");
+const musicVolume = document.querySelector("#music-volume");
+const backgroundMusic = new Audio();
+backgroundMusic.loop = true;
+backgroundMusic.preload = "metadata";
 
 let mediaStream = null;
 let screenStream = null;
+let backgroundImage = null;
+let mediaKind = null;
+let backgroundObjectUrl = null;
+let mediaObjectUrl = null;
+let musicObjectUrl = null;
+let audioContext = null;
+let mixDestination = null;
+let micSource = null;
+let musicSource = null;
+let micGain = null;
+let musicGain = null;
+let audioSourceStream = null;
 let recorder = null;
 let chunks = [];
 let hostSocket = null;
 let hostPeer = null;
 let roomId = null;
+
+function drawCover(source, x, y, width, height) {
+  const sourceWidth = source.videoWidth || source.naturalWidth;
+  const sourceHeight = source.videoHeight || source.naturalHeight;
+  if (!sourceWidth || !sourceHeight) return;
+
+  const scale = Math.max(width / sourceWidth, height / sourceHeight);
+  const drawWidth = sourceWidth * scale;
+  const drawHeight = sourceHeight * scale;
+  const drawX = x + (width - drawWidth) / 2;
+  const drawY = y + (height - drawHeight) / 2;
+
+  sceneContext.save();
+  sceneContext.beginPath();
+  sceneContext.rect(x, y, width, height);
+  sceneContext.clip();
+  sceneContext.drawImage(source, drawX, drawY, drawWidth, drawHeight);
+  sceneContext.restore();
+}
+
+function drawPreview(x, y, width, height) {
+  if (preview.readyState < 2 || !preview.videoWidth || !preview.videoHeight) {
+    return false;
+  }
+  drawCover(preview, x, y, width, height);
+  return true;
+}
+
+function drawMedia(x, y, width, height) {
+  if (mediaKind === "image" && mediaImage.complete && mediaImage.naturalWidth) {
+    drawCover(mediaImage, x, y, width, height);
+    return true;
+  }
+  if (
+    mediaKind === "video" &&
+    mediaVideo.readyState >= 2 &&
+    mediaVideo.videoWidth &&
+    mediaVideo.videoHeight
+  ) {
+    drawCover(mediaVideo, x, y, width, height);
+    return true;
+  }
+  return false;
+}
+
+function drawScene() {
+  const width = sceneCanvas.width;
+  const height = sceneCanvas.height;
+  sceneContext.clearRect(0, 0, width, height);
+  sceneContext.fillStyle = "#070d09";
+  sceneContext.fillRect(0, 0, width, height);
+
+  const layout = layoutSelect.value;
+  if (layout === "background") {
+    if (backgroundImage) drawCover(backgroundImage, 0, 0, width, height);
+    drawPreview(width * 0.53, height * 0.12, width * 0.42, height * 0.76);
+  } else if (layout === "side") {
+    drawPreview(0, 0, width * 0.62, height);
+    if (!drawMedia(width * 0.62, 0, width * 0.38, height) && backgroundImage) {
+      drawCover(backgroundImage, width * 0.62, 0, width * 0.38, height);
+    }
+  } else if (layout === "grid") {
+    drawPreview(0, 0, width * 0.5, height);
+    if (!drawMedia(width * 0.5, 0, width * 0.5, height) && backgroundImage) {
+      drawCover(backgroundImage, width * 0.5, 0, width * 0.5, height);
+    }
+  } else {
+    drawPreview(0, 0, width, height);
+  }
+
+  requestAnimationFrame(drawScene);
+}
+
+function resetAudioMix() {
+  if (micSource) {
+    micSource.disconnect();
+    micSource = null;
+  }
+  audioSourceStream = null;
+}
+
+function ensureAudioMix() {
+  if (!mediaStream && !backgroundMusic.src) return null;
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return null;
+
+  if (!audioContext) audioContext = new AudioContextClass();
+  if (!mixDestination) mixDestination = audioContext.createMediaStreamDestination();
+  if (!micGain) {
+    micGain = audioContext.createGain();
+    micGain.connect(mixDestination);
+  }
+  if (!musicGain) {
+    musicGain = audioContext.createGain();
+    musicGain.connect(mixDestination);
+  }
+
+  if (mediaStream && audioSourceStream !== mediaStream) {
+    if (micSource) micSource.disconnect();
+    micSource = audioContext.createMediaStreamSource(mediaStream);
+    micSource.connect(micGain);
+    audioSourceStream = mediaStream;
+  }
+  if (backgroundMusic.src && !musicSource) {
+    musicSource = audioContext.createMediaElementSource(backgroundMusic);
+    musicSource.connect(musicGain);
+  }
+
+  micGain.gain.value = Number(audioLevel.value) / 100;
+  musicGain.gain.value = Number(musicVolume.value) / 100;
+  audioContext.resume();
+  return mixDestination.stream;
+}
+
+function getSceneStream() {
+  const canvasStream = sceneCanvas.captureStream(30);
+  const stream = new MediaStream(canvasStream.getVideoTracks());
+
+  if (backgroundMusic.src) {
+    const mixedStream = ensureAudioMix();
+    mixedStream?.getAudioTracks().forEach((track) => stream.addTrack(track));
+  } else if (mediaStream) {
+    mediaStream.getAudioTracks().forEach((track) => stream.addTrack(track));
+  }
+  return stream;
+}
 
 function applyLiveAudioProfile() {
   if (!mediaStream) return;
@@ -31,6 +181,7 @@ function applyLiveAudioProfile() {
     };
     track.applyConstraints(constraints).catch(() => {});
   });
+  if (micGain) micGain.gain.value = Number(audioLevel.value) / 100;
   status.textContent =
     `Perfil global aplicado: ${audioProfile.options[audioProfile.selectedIndex].text} · ` +
     `nivel ${audioLevel.value}%.`;
@@ -45,7 +196,6 @@ audioProfile.addEventListener("change", applyLiveAudioProfile);
 audioLevel.addEventListener("change", applyLiveAudioProfile);
 
 layoutSelect.addEventListener("change", () => {
-  preview.className = `layout-${layoutSelect.value}`;
   status.textContent = `Layout aplicado: ${layoutSelect.options[layoutSelect.selectedIndex].text}.`;
 });
 
@@ -61,8 +211,9 @@ function createHostPeer() {
   hostPeer.addEventListener("track", (event) => {
     status.textContent = "Convidado conectado ao estúdio.";
   });
-  if (mediaStream) {
-    mediaStream.getTracks().forEach((track) => hostPeer.addTrack(track, mediaStream));
+  const sceneStream = getSceneStream();
+  if (sceneStream) {
+    sceneStream.getTracks().forEach((track) => hostPeer.addTrack(track, sceneStream));
   }
   return hostPeer;
 }
@@ -145,6 +296,7 @@ async function startMedia() {
     if (mediaStream) {
       mediaStream.getTracks().forEach((track) => track.stop());
     }
+    resetAudioMix();
 
     mediaStream = await navigator.mediaDevices.getUserMedia({
       video: cameraSelect.value
@@ -156,7 +308,8 @@ async function startMedia() {
     });
 
     preview.srcObject = mediaStream;
-    preview.hidden = false;
+    preview.hidden = true;
+    preview.play().catch(() => {});
     placeholder.hidden = true;
     recordButton.disabled = false;
     shareScreenButton.disabled = false;
@@ -181,10 +334,11 @@ recordButton.addEventListener("click", () => {
   if (!mediaStream) return;
 
   chunks = [];
+  const sceneStream = getSceneStream();
   const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
     ? "video/webm;codecs=vp9,opus"
     : "video/webm";
-  recorder = new MediaRecorder(mediaStream, { mimeType });
+  recorder = new MediaRecorder(sceneStream, { mimeType });
 
   recorder.addEventListener("dataavailable", (event) => {
     if (event.data.size > 0) chunks.push(event.data);
@@ -216,9 +370,91 @@ shareScreenButton.addEventListener("click", async () => {
       audio: true,
     });
     preview.srcObject = screenStream;
+    preview.hidden = true;
+    preview.play().catch(() => {});
+    layoutSelect.value = "fullscreen";
     placeholder.hidden = true;
-    status.textContent = "Tela compartilhada. Clique novamente para voltar a camera.";
+    status.textContent = "Tela compartilhada.";
   } catch (error) {
     status.textContent = `Compartilhamento cancelado: ${error.message}`;
   }
 });
+
+backgroundFile.addEventListener("change", () => {
+  const file = backgroundFile.files[0];
+  if (!file) return;
+  if (backgroundObjectUrl) URL.revokeObjectURL(backgroundObjectUrl);
+  backgroundObjectUrl = URL.createObjectURL(file);
+  const image = new Image();
+  image.onload = () => {
+    backgroundImage = image;
+    status.textContent = "Imagem de fundo aplicada.";
+  };
+  image.onerror = () => {
+    status.textContent = "Nao foi possivel abrir essa imagem.";
+  };
+  image.src = backgroundObjectUrl;
+});
+
+mediaFile.addEventListener("change", () => {
+  const file = mediaFile.files[0];
+  if (!file) return;
+  if (mediaObjectUrl) URL.revokeObjectURL(mediaObjectUrl);
+  mediaObjectUrl = URL.createObjectURL(file);
+
+  if (file.type.startsWith("image/")) {
+    mediaKind = "image";
+    mediaImage.src = mediaObjectUrl;
+    mediaVideo.pause();
+    mediaVideo.removeAttribute("src");
+    mediaVideo.load();
+  } else {
+    mediaKind = "video";
+    mediaVideo.src = mediaObjectUrl;
+    mediaVideo.play().catch(() => {});
+    mediaImage.removeAttribute("src");
+  }
+  status.textContent = "Imagem ou video ao lado carregado.";
+});
+
+musicFile.addEventListener("change", () => {
+  const file = musicFile.files[0];
+  if (!file) return;
+  if (musicObjectUrl) URL.revokeObjectURL(musicObjectUrl);
+  musicObjectUrl = URL.createObjectURL(file);
+  backgroundMusic.src = musicObjectUrl;
+  backgroundMusic.load();
+  musicToggle.disabled = false;
+  musicToggle.textContent = "Reproduzir musica";
+  status.textContent = "Musica de fundo carregada.";
+});
+
+musicToggle.addEventListener("click", async () => {
+  try {
+    if (backgroundMusic.paused) {
+      await backgroundMusic.play();
+      musicToggle.textContent = "Pausar musica";
+      status.textContent = "Musica de fundo tocando.";
+    } else {
+      backgroundMusic.pause();
+      musicToggle.textContent = "Reproduzir musica";
+      status.textContent = "Musica de fundo pausada.";
+    }
+  } catch (error) {
+    status.textContent = `Nao foi possivel reproduzir a musica: ${error.message}`;
+  }
+});
+
+musicVolume.addEventListener("input", () => {
+  const volume = Number(musicVolume.value) / 100;
+  backgroundMusic.volume = 1;
+  if (musicGain) musicGain.gain.value = volume;
+});
+
+window.addEventListener("beforeunload", () => {
+  if (backgroundObjectUrl) URL.revokeObjectURL(backgroundObjectUrl);
+  if (mediaObjectUrl) URL.revokeObjectURL(mediaObjectUrl);
+  if (musicObjectUrl) URL.revokeObjectURL(musicObjectUrl);
+});
+
+drawScene();
