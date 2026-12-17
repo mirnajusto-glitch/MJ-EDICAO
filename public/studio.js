@@ -22,6 +22,10 @@ const audioProfileGrid = document.querySelector("#audio-profile-grid");
 const cameraSize = document.querySelector("#camera-size");
 const cameraMirror = document.querySelector("#camera-mirror");
 const cameraPosition = document.querySelector("#camera-position");
+const mediaMirror = document.querySelector("#media-mirror");
+const mediaPosition = document.querySelector("#media-position");
+const guestBackgroundMode = document.querySelector("#guest-background-mode");
+const guestPosition = document.querySelector("#guest-position");
 const cameraQuality = document.querySelector("#camera-quality");
 const cameraFps = document.querySelector("#camera-fps");
 const cameraLook = document.querySelector("#camera-look");
@@ -70,9 +74,13 @@ let micPresence = null;
 let micLowTone = null;
 let audioSourceStream = null;
 let selfieSegmentation = null;
+let guestSegmentation = null;
 let segmentationReady = false;
+let guestSegmentationReady = false;
 let segmenting = false;
+let guestSegmenting = false;
 let personCutout = null;
+let guestCutout = null;
 let recorder = null;
 let chunks = [];
 let recordedBlob = null;
@@ -83,6 +91,8 @@ let roomId = null;
 
 const personCanvas = document.createElement("canvas");
 const personContext = personCanvas.getContext("2d");
+const guestCanvas = document.createElement("canvas");
+const guestContext = guestCanvas.getContext("2d");
 
 function getAudioProfileConstraints() {
   const profiles = {
@@ -223,8 +233,10 @@ function drawCamera(x, y, width, height) {
 }
 
 function drawMedia(x, y, width, height) {
+  const mirrorX = mediaMirror.value === "horizontal";
+  const mirrorY = mediaMirror.value === "vertical";
   if (mediaKind === "image" && mediaImage.complete && mediaImage.naturalWidth) {
-    drawCover(mediaImage, x, y, width, height);
+    drawCover(mediaImage, x, y, width, height, mirrorX, mirrorY);
     return true;
   }
   if (
@@ -233,7 +245,7 @@ function drawMedia(x, y, width, height) {
     mediaVideo.videoWidth &&
     mediaVideo.videoHeight
   ) {
-    drawCover(mediaVideo, x, y, width, height);
+    drawCover(mediaVideo, x, y, width, height, mirrorX, mirrorY);
     return true;
   }
   return false;
@@ -247,7 +259,11 @@ function drawGuest(x, y, width, height) {
   ) {
     return false;
   }
-  drawCover(guestVideo, x, y, width, height);
+  const source =
+    guestBackgroundMode.value === "remove" && guestCutout
+      ? guestCutout
+      : guestVideo;
+  drawCover(source, x, y, width, height);
   return true;
 }
 
@@ -274,6 +290,31 @@ function onSegmentationResults(results) {
   personCutout = personCanvas;
 }
 
+function onGuestSegmentationResults(results) {
+  if (!results.segmentationMask || !guestVideo.videoWidth || !guestVideo.videoHeight) {
+    return;
+  }
+  guestCanvas.width = guestVideo.videoWidth;
+  guestCanvas.height = guestVideo.videoHeight;
+  guestContext.clearRect(0, 0, guestCanvas.width, guestCanvas.height);
+  guestContext.drawImage(guestVideo, 0, 0, guestCanvas.width, guestCanvas.height);
+  guestContext.globalCompositeOperation = "destination-in";
+  guestContext.filter =
+    segmentationQuality.value === "clean"
+      ? "blur(1.2px) contrast(1.28)"
+      : "blur(0.55px) contrast(1.12)";
+  guestContext.drawImage(
+    results.segmentationMask,
+    0,
+    0,
+    guestCanvas.width,
+    guestCanvas.height
+  );
+  guestContext.filter = "none";
+  guestContext.globalCompositeOperation = "source-over";
+  guestCutout = guestCanvas;
+}
+
 async function initializeSegmentation() {
   if (segmentationReady) return true;
   if (!window.SelfieSegmentation) {
@@ -295,6 +336,49 @@ async function initializeSegmentation() {
   } catch (error) {
     studioStatus.textContent = `Nao foi possivel iniciar o recorte: ${error.message}`;
     return false;
+  }
+}
+
+async function initializeGuestSegmentation() {
+  if (guestSegmentationReady) return true;
+  if (!window.SelfieSegmentation) {
+    studioStatus.textContent = "O recorte do convidado nao foi carregado.";
+    return false;
+  }
+  try {
+    guestSegmentation = new window.SelfieSegmentation({
+      locateFile: (file) =>
+        `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/${file}`,
+    });
+    guestSegmentation.setOptions({ modelSelection: 1 });
+    guestSegmentation.onResults(onGuestSegmentationResults);
+    await guestSegmentation.initialize();
+    guestSegmentationReady = true;
+    return true;
+  } catch (error) {
+    studioStatus.textContent =
+      `Nao foi possivel iniciar o recorte do convidado: ${error.message}`;
+    return false;
+  }
+}
+
+async function segmentGuest() {
+  if (
+    guestBackgroundMode.value !== "remove" ||
+    guestVideo.readyState < 2 ||
+    guestSegmenting ||
+    !guestSegmentationReady
+  ) {
+    return;
+  }
+  guestSegmenting = true;
+  try {
+    await guestSegmentation.send({ image: guestVideo });
+  } catch (error) {
+    studioStatus.textContent =
+      `Falha ao recortar o convidado: ${error.message}`;
+  } finally {
+    guestSegmenting = false;
   }
 }
 
@@ -325,7 +409,12 @@ function drawScene() {
     const scale = Number(cameraSize.value) / 100;
     const cameraWidth = width * 0.42 * scale;
     const cameraHeight = height * 0.76 * scale;
-    const cameraAnchor = cameraPosition.value === "right" ? 0.74 : 0.26;
+    const cameraAnchor =
+      cameraPosition.value === "right"
+        ? 0.74
+        : cameraPosition.value === "center"
+          ? 0.5
+          : 0.26;
     const cameraX = width * cameraAnchor - cameraWidth / 2;
     const cameraY = height * 0.5 - cameraHeight / 2;
     drawCamera(cameraX, cameraY, cameraWidth, cameraHeight);
@@ -339,7 +428,12 @@ function drawScene() {
       cameraAreaX + Math.max(0, (width * 0.62 - cameraWidth) / 2);
     const cameraY = Math.max(0, (height - cameraHeight) / 2);
     drawCamera(cameraX, cameraY, cameraWidth, cameraHeight);
-    const mediaX = cameraPosition.value === "right" ? 0 : width * 0.62;
+    const mediaPositionIndex = {
+      left: 0,
+      center: width * 0.31,
+      right: width * 0.62,
+    };
+    const mediaX = mediaPositionIndex[mediaPosition.value] ?? width * 0.31;
     if (!drawMedia(mediaX, 0, width * 0.38, height) && backgroundImage) {
       drawCover(backgroundImage, mediaX, 0, width * 0.38, height);
     }
@@ -353,7 +447,12 @@ function drawScene() {
       cameraAreaX + Math.max(0, (width * 0.5 - cameraWidth) / 2);
     const cameraY = Math.max(0, (height - cameraHeight) / 2);
     drawCamera(cameraX, cameraY, cameraWidth, cameraHeight);
-    const guestX = cameraPosition.value === "right" ? 0 : width * 0.5;
+    const guestPositionIndex = {
+      left: 0,
+      center: width * 0.25,
+      right: width * 0.5,
+    };
+    const guestX = guestPositionIndex[guestPosition.value] ?? width * 0.25;
     if (
       !drawGuest(guestX, 0, width * 0.5, height) &&
       !drawMedia(guestX, 0, width * 0.5, height) &&
@@ -376,6 +475,10 @@ function drawScene() {
   }
 
   if (backgroundMode.value === "remove") segmentPreview();
+  if (guestBackgroundMode.value === "remove") {
+    if (!guestSegmentationReady) initializeGuestSegmentation();
+    segmentGuest();
+  }
   requestAnimationFrame(drawScene);
 }
 
