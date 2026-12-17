@@ -352,9 +352,35 @@ button:disabled {
   gap: 16px;
 }
 
+.editor-workspace {
+  margin-top: 28px;
+  padding-top: 28px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.workspace-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.workspace-heading h2 {
+  margin: 4px 0 0;
+  font-size: clamp(24px, 4vw, 38px);
+}
+
+.workspace-link {
+  color: #a7e4ba;
+  font-weight: 800;
+  text-decoration: none;
+}
+
 .preview-card {
   position: relative;
-  min-height: 480px;
+  aspect-ratio: 16 / 9;
+  min-height: 0;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 20px;
@@ -365,7 +391,7 @@ button:disabled {
 .preview-card video {
   width: 100%;
   height: 100%;
-  min-height: 480px;
+  min-height: 0;
   object-fit: contain;
   background: black;
 }
@@ -374,7 +400,7 @@ button:disabled {
   display: block;
   width: 100%;
   height: 100%;
-  min-height: 480px;
+  min-height: 0;
   background: black;
 }
 
@@ -544,10 +570,9 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 
-  .preview-card,
-  .preview-card video,
-  .preview-card canvas {
-    min-height: 260px;
+  .workspace-heading {
+    align-items: start;
+    flex-direction: column;
   }
 
   .container {

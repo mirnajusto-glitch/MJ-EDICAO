@@ -462,7 +462,12 @@ async function renderCut(
   } else if (voiceEffect === "room") {
     audioFilters.push("aecho=0.8:0.25:70|130:0.20|0.12");
   } else if (voiceEffect === "radio") {
-    audioFilters.push("highpass=f=300", "lowpass=f=3400", "overdrive=gain=8");
+    audioFilters.push(
+      "highpass=f=300",
+      "lowpass=f=3400",
+      "volume=1.8",
+      "alimiter=limit=0.95"
+    );
   }
   const audioFilter = audioFilters.length > 0
     ? audioFilters.join(",")

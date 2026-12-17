@@ -10,7 +10,7 @@ const microphoneSelect = document.querySelector("#microphone-select");
 const startPreview = document.querySelector("#start-preview");
 const recordButton = document.querySelector("#record");
 const shareScreenButton = document.querySelector("#share-screen");
-const status = document.querySelector("#studio-status");
+const studioStatus = document.querySelector("#studio-status");
 const downloadLink = document.querySelector("#download-recording");
 const editRecordingButton = document.querySelector("#edit-recording");
 const roomLink = document.querySelector("#room-link");
@@ -135,7 +135,7 @@ function onSegmentationResults(results) {
 async function initializeSegmentation() {
   if (segmentationReady) return true;
   if (!window.SelfieSegmentation) {
-    status.textContent = "O recorte automatico nao foi carregado.";
+    studioStatus.textContent = "O recorte automatico nao foi carregado.";
     return false;
   }
 
@@ -148,10 +148,10 @@ async function initializeSegmentation() {
     selfieSegmentation.onResults(onSegmentationResults);
     await selfieSegmentation.initialize();
     segmentationReady = true;
-    status.textContent = "Recorte automatico pronto.";
+    studioStatus.textContent = "Recorte automatico pronto.";
     return true;
   } catch (error) {
-    status.textContent = `Nao foi possivel iniciar o recorte: ${error.message}`;
+    studioStatus.textContent = `Nao foi possivel iniciar o recorte: ${error.message}`;
     return false;
   }
 }
@@ -164,7 +164,7 @@ async function segmentPreview() {
   try {
     await selfieSegmentation.send({ image: preview });
   } catch (error) {
-    status.textContent = `Falha ao recortar o fundo: ${error.message}`;
+    studioStatus.textContent = `Falha ao recortar o fundo: ${error.message}`;
   } finally {
     segmenting = false;
   }
@@ -298,7 +298,7 @@ function applyLiveAudioProfile() {
     track.applyConstraints(constraints).catch(() => {});
   });
   if (micGain) micGain.gain.value = Number(audioLevel.value) / 100;
-  status.textContent =
+  studioStatus.textContent =
     `Perfil global aplicado: ${audioProfile.options[audioProfile.selectedIndex].text} · ` +
     `nivel ${audioLevel.value}%.`;
   hostSocket?.emit("audio-profile", {
@@ -312,16 +312,16 @@ audioProfile.addEventListener("change", applyLiveAudioProfile);
 audioLevel.addEventListener("change", applyLiveAudioProfile);
 
 layoutSelect.addEventListener("change", () => {
-  status.textContent = `Layout aplicado: ${layoutSelect.options[layoutSelect.selectedIndex].text}.`;
+  studioStatus.textContent = `Layout aplicado: ${layoutSelect.options[layoutSelect.selectedIndex].text}.`;
 });
 
 backgroundMode.addEventListener("change", async () => {
   if (backgroundMode.value === "remove") {
-    status.textContent = "Preparando recorte automatico...";
+    studioStatus.textContent = "Preparando recorte automatico...";
     await initializeSegmentation();
   } else {
     personCutout = null;
-    status.textContent = "Fundo original mantido.";
+    studioStatus.textContent = "Fundo original mantido.";
   }
 });
 
@@ -339,7 +339,7 @@ function createHostPeer() {
       guestVideo.srcObject = event.streams[0];
       guestVideo.play().catch(() => {});
     }
-    status.textContent = "Convidado conectado ao estúdio.";
+    studioStatus.textContent = "Convidado conectado ao estúdio.";
   });
   const sceneStream = getSceneStream();
   if (sceneStream) {
@@ -368,10 +368,10 @@ copyRoomLink.addEventListener("click", async () => {
     hostSocket.on("connect", () => {
       hostSocket.emit("join", { roomId, role: "host" }, (result) => {
         if (!result?.ok) {
-          status.textContent = result?.error || "Nao foi possivel abrir a sala.";
+          studioStatus.textContent = result?.error || "Nao foi possivel abrir a sala.";
           return;
         }
-        status.textContent = "Convite criado e sala pronta. Envie o link ao convidado.";
+        studioStatus.textContent = "Convite criado e sala pronta. Envie o link ao convidado.";
       });
     });
     hostSocket.on("peer-joined", async ({ role }) => {
@@ -380,7 +380,7 @@ copyRoomLink.addEventListener("click", async () => {
       const offer = await hostPeer.createOffer();
       await hostPeer.setLocalDescription(offer);
       hostSocket.emit("offer", { roomId, offer });
-      status.textContent = "Convidado entrou. Conectando...";
+      studioStatus.textContent = "Convidado entrou. Conectando...";
     });
     hostSocket.on("answer", async (answer) => {
       if (hostPeer) await hostPeer.setRemoteDescription(answer);
@@ -391,10 +391,10 @@ copyRoomLink.addEventListener("click", async () => {
       }
     });
     hostSocket.on("peer-left", () => {
-      status.textContent = "O convidado saiu da sala.";
+      studioStatus.textContent = "O convidado saiu da sala.";
     });
   } catch (error) {
-    status.textContent = error.message;
+    studioStatus.textContent = error.message;
   } finally {
     copyRoomLink.disabled = false;
   }
@@ -407,6 +407,8 @@ async function listDevices() {
 
   cameraSelect.replaceChildren();
   microphoneSelect.replaceChildren();
+  cameraSelect.add(new Option("Camera padrao", ""));
+  microphoneSelect.add(new Option("Microfone padrao", ""));
 
   for (const camera of cameras) {
     cameraSelect.add(new Option(camera.label || "Camera", camera.deviceId));
@@ -418,11 +420,12 @@ async function listDevices() {
 
 async function startMedia() {
   if (!navigator.mediaDevices?.getUserMedia) {
-    status.textContent = "Este navegador nao suporta camera ou microfone.";
+    studioStatus.textContent = "Este navegador nao suporta camera ou microfone.";
     return;
   }
 
   try {
+    await listDevices();
     if (mediaStream) {
       mediaStream.getTracks().forEach((track) => track.stop());
     }
@@ -443,10 +446,10 @@ async function startMedia() {
     placeholder.hidden = true;
     recordButton.disabled = false;
     shareScreenButton.disabled = false;
-    status.textContent = "Camera e microfone ativos.";
+    studioStatus.textContent = "Camera e microfone ativos.";
     await listDevices();
   } catch (error) {
-    status.textContent = `Nao foi possivel ativar os dispositivos: ${error.message}`;
+    studioStatus.textContent = `Nao foi possivel ativar os dispositivos: ${error.message}`;
   }
 }
 
@@ -483,13 +486,13 @@ recordButton.addEventListener("click", () => {
     downloadLink.hidden = false;
     downloadLink.textContent = "Baixar gravacao";
     editRecordingButton.hidden = false;
-    status.textContent = "Gravacao encerrada.";
+    studioStatus.textContent = "Gravacao encerrada.";
   });
 
   recorder.start(1000);
   recordButton.textContent = "Encerrar gravacao";
   downloadLink.hidden = true;
-  status.textContent = "Gravando no computador...";
+  studioStatus.textContent = "Gravando no computador...";
 });
 
 editRecordingButton.addEventListener("click", async () => {
@@ -497,9 +500,9 @@ editRecordingButton.addEventListener("click", async () => {
   editRecordingButton.disabled = true;
   try {
     await window.MJRecordingStore.save(recordedBlob, recordedName);
-    window.location.href = "/?editRecording=1";
+    window.location.href = "/studio.html?editRecording=1";
   } catch (error) {
-    status.textContent = `Nao foi possivel enviar a gravacao para edicao: ${error.message}`;
+    studioStatus.textContent = `Nao foi possivel enviar a gravacao para edicao: ${error.message}`;
   } finally {
     editRecordingButton.disabled = false;
   }
@@ -507,7 +510,7 @@ editRecordingButton.addEventListener("click", async () => {
 
 shareScreenButton.addEventListener("click", async () => {
   if (!navigator.mediaDevices.getDisplayMedia) {
-    status.textContent = "Este navegador nao suporta compartilhamento de tela.";
+    studioStatus.textContent = "Este navegador nao suporta compartilhamento de tela.";
     return;
   }
   try {
@@ -520,9 +523,9 @@ shareScreenButton.addEventListener("click", async () => {
     preview.play().catch(() => {});
     layoutSelect.value = "fullscreen";
     placeholder.hidden = true;
-    status.textContent = "Tela compartilhada.";
+    studioStatus.textContent = "Tela compartilhada.";
   } catch (error) {
-    status.textContent = `Compartilhamento cancelado: ${error.message}`;
+    studioStatus.textContent = `Compartilhamento cancelado: ${error.message}`;
   }
 });
 
@@ -534,10 +537,10 @@ backgroundFile.addEventListener("change", () => {
   const image = new Image();
   image.onload = () => {
     backgroundImage = image;
-    status.textContent = "Imagem de fundo aplicada.";
+    studioStatus.textContent = "Imagem de fundo aplicada.";
   };
   image.onerror = () => {
-    status.textContent = "Nao foi possivel abrir essa imagem.";
+    studioStatus.textContent = "Nao foi possivel abrir essa imagem.";
   };
   image.src = backgroundObjectUrl;
 });
@@ -560,7 +563,7 @@ mediaFile.addEventListener("change", () => {
     mediaVideo.play().catch(() => {});
     mediaImage.removeAttribute("src");
   }
-  status.textContent = "Imagem ou video ao lado carregado.";
+  studioStatus.textContent = "Imagem ou video ao lado carregado.";
 });
 
 musicFile.addEventListener("change", () => {
@@ -572,7 +575,7 @@ musicFile.addEventListener("change", () => {
   backgroundMusic.load();
   musicToggle.disabled = false;
   musicToggle.textContent = "Reproduzir musica";
-  status.textContent = "Musica de fundo carregada.";
+  studioStatus.textContent = "Musica de fundo carregada.";
 });
 
 musicToggle.addEventListener("click", async () => {
@@ -580,14 +583,14 @@ musicToggle.addEventListener("click", async () => {
     if (backgroundMusic.paused) {
       await backgroundMusic.play();
       musicToggle.textContent = "Pausar musica";
-      status.textContent = "Musica de fundo tocando.";
+      studioStatus.textContent = "Musica de fundo tocando.";
     } else {
       backgroundMusic.pause();
       musicToggle.textContent = "Reproduzir musica";
-      status.textContent = "Musica de fundo pausada.";
+      studioStatus.textContent = "Musica de fundo pausada.";
     }
   } catch (error) {
-    status.textContent = `Nao foi possivel reproduzir a musica: ${error.message}`;
+    studioStatus.textContent = `Nao foi possivel reproduzir a musica: ${error.message}`;
   }
 });
 

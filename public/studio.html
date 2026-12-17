@@ -13,9 +13,9 @@
           <span class="brand-mark" aria-hidden="true">MJ</span>
           <span class="brand-name">MJ <strong>Estúdio</strong></span>
         </div>
-        <p class="eyebrow">ESTUDIO AO VIVO</p>
-        <h1>Transmissao local</h1>
-        <p>Prepare camera, microfone e gravacao antes de entrar ao vivo.</p>
+        <p class="eyebrow">ESTUDIO E EDITOR</p>
+        <h1>Crie, grave e edite</h1>
+        <p>Prepare o estúdio, grave sua transmissão e gere cortes no mesmo lugar.</p>
         <button class="logout-button" type="button" data-logout>Sair do estúdio</button>
       </header>
 
@@ -102,10 +102,84 @@
           <button id="edit-recording" type="button" hidden>Editar gravacao</button>
         </aside>
       </section>
+
+      <section class="editor-workspace" aria-labelledby="editor-heading">
+        <div class="workspace-heading">
+          <div>
+            <p class="eyebrow">EDITOR DE CORTES</p>
+            <h2 id="editor-heading">Edite a gravacao ou envie um video</h2>
+          </div>
+          <a href="/studio.html" class="workspace-link">Voltar ao estúdio</a>
+        </div>
+
+        <form id="editor-form">
+          <label class="drop-zone" for="video">
+            <span>Escolher video</span>
+            <small id="file-name">Nenhum arquivo selecionado</small>
+            <input id="video" name="video" type="file" accept="video/*" required />
+          </label>
+
+          <section id="source-preview" class="source-preview" hidden>
+            <div class="source-video-frame">
+              <video id="source-video" controls playsinline></video>
+            </div>
+            <div class="source-editor-controls">
+              <div class="timeline-heading">
+                <strong>Pre-visualizacao</strong>
+                <span id="source-time">00:00 / 00:00</span>
+              </div>
+              <input id="timeline" class="timeline" type="range" min="0" max="0" step="0.1" value="0" aria-label="Navegar pelo video" />
+              <div id="trim-controls" class="trim-controls">
+                <label>
+                  Inicio do trecho (s)
+                  <input id="trim-start" type="number" min="0" step="0.1" value="0" />
+                </label>
+                <button id="mark-start" class="marker-button" type="button">Marcar inicio atual</button>
+                <label>
+                  Fim do trecho (s)
+                  <input id="trim-end" type="number" min="0" step="0.1" value="0" />
+                </label>
+                <button id="mark-end" class="marker-button" type="button">Marcar fim atual</button>
+              </div>
+              <small>Os cortes serao criados somente dentro deste trecho.</small>
+            </div>
+          </section>
+
+          <nav class="edit-toolbar" aria-label="Ferramentas de edicao">
+            <button type="button" class="tool-button" data-target="trim-controls"><span class="tool-icon" aria-hidden="true">✂</span><span>Cortar</span></button>
+            <button type="button" class="tool-button" data-target="output-format"><span class="tool-icon" aria-hidden="true">▣</span><span>Formato</span></button>
+            <button type="button" class="tool-button" data-target="captions-mode"><span class="tool-icon" aria-hidden="true">CC</span><span>Legenda</span></button>
+            <button type="button" class="tool-button" data-target="voice-mode"><span class="tool-icon" aria-hidden="true">♪</span><span>Audio</span></button>
+            <button type="button" class="tool-button" data-target="beauty-mode"><span class="tool-icon" aria-hidden="true">✦</span><span>Filtros</span></button>
+          </nav>
+
+          <div class="options">
+            <label>Duracao de cada corte<select id="cut-length"><option value="15" selected>15 segundos</option><option value="30">30 segundos</option><option value="45">45 segundos</option><option value="60">60 segundos</option></select></label>
+            <label>Quantidade<input id="cut-count" type="number" min="1" max="12" value="3" /></label>
+            <label>Tamanho do arquivo<select id="quality"><option value="low" selected>Leve</option><option value="medium">Equilibrado</option><option value="high">Alta qualidade</option></select></label>
+            <label>Formato de saida<select id="output-format"><option value="vertical" selected>Vertical 9:16 — Reels / Shorts</option><option value="square">Quadrado 1:1</option><option value="landscape">Horizontal 16:9</option></select></label>
+            <label>Selecao dos momentos<select id="selection-mode"><option value="equal" selected>Espacados igualmente — mais rapido</option><option value="balanced">Analisar cenas e voz — mais lento</option></select></label>
+            <label>Legendas<select id="captions-mode"><option value="none" selected>Sem legendas</option><option value="whisper">Gerar legendas automaticamente</option></select><small id="captions-note"></small></label>
+            <label>Estilo da legenda<select id="caption-style"><option value="classic" selected>Branca com fundo escuro</option><option value="clean">Branca com contorno</option><option value="highlight">Destaque verde</option></select></label>
+            <label>Posicao<select id="caption-position"><option value="bottom" selected>Embaixo</option><option value="center">No meio</option><option value="top">No topo</option></select></label>
+            <label>Retoca facial<select id="beauty-mode"><option value="none" selected>Sem retoca</option><option value="natural">Suave e natural</option><option value="studio">Efeito estúdio suave</option></select></label>
+            <label>Tom de pele<select id="skin-tone"><option value="none" selected>Natural</option><option value="warm">Mais quente</option><option value="cool">Mais frio</option></select></label>
+            <label>Qualidade da voz<select id="voice-mode"><option value="none" selected>Original</option><option value="clean">Limpar ruido</option><option value="studio">Voz de estúdio</option><option value="podcast">Voz para podcast</option></select></label>
+            <label>Efeito de ambiente<select id="voice-effect"><option value="none" selected>Sem efeito</option><option value="warm">Eco suave</option><option value="room">Som de sala aberta</option><option value="radio">Estilo radio</option></select></label>
+          </div>
+
+          <button id="submit" type="submit">Gerar cortes automaticamente</button>
+        </form>
+
+        <p id="status" role="status"></p>
+        <progress id="processing-progress" max="100" value="0" hidden></progress>
+        <section id="results" class="results" aria-live="polite"></section>
+      </section>
     </main>
     <script src="/socket.io/socket.io.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/selfie_segmentation.js" crossorigin="anonymous"></script>
     <script src="/recording-store.js"></script>
+    <script src="/app.js"></script>
     <script src="/studio.js"></script>
     <script src="/auth.js"></script>
   </body>
