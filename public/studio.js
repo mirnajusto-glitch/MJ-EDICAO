@@ -1,4 +1,5 @@
 const preview = document.querySelector("#preview");
+const guestVideo = document.querySelector("#guest-video");
 const sceneCanvas = document.querySelector("#scene-canvas");
 const sceneContext = sceneCanvas.getContext("2d");
 const mediaVideo = document.querySelector("#media-video");
@@ -98,6 +99,18 @@ function drawMedia(x, y, width, height) {
   return false;
 }
 
+function drawGuest(x, y, width, height) {
+  if (
+    guestVideo.readyState < 2 ||
+    !guestVideo.videoWidth ||
+    !guestVideo.videoHeight
+  ) {
+    return false;
+  }
+  drawCover(guestVideo, x, y, width, height);
+  return true;
+}
+
 function onSegmentationResults(results) {
   if (!results.segmentationMask || !preview.videoWidth || !preview.videoHeight) return;
   personCanvas.width = preview.videoWidth;
@@ -194,7 +207,11 @@ function drawScene() {
     const cameraY = Math.max(0, (height - cameraHeight) / 2);
     drawPreview(cameraX, cameraY, cameraWidth, cameraHeight);
     const guestX = width * 0.5;
-    if (!drawMedia(guestX, 0, width * 0.5, height) && backgroundImage) {
+    if (
+      !drawGuest(guestX, 0, width * 0.5, height) &&
+      !drawMedia(guestX, 0, width * 0.5, height) &&
+      backgroundImage
+    ) {
       drawCover(backgroundImage, guestX, 0, width * 0.5, height);
     }
   } else {
@@ -315,6 +332,10 @@ function createHostPeer() {
     }
   });
   hostPeer.addEventListener("track", (event) => {
+    if (event.streams[0]) {
+      guestVideo.srcObject = event.streams[0];
+      guestVideo.play().catch(() => {});
+    }
     status.textContent = "Convidado conectado ao estúdio.";
   });
   const sceneStream = getSceneStream();
