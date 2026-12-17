@@ -21,6 +21,7 @@ const audioLevel = document.querySelector("#audio-level");
 const audioProfileGrid = document.querySelector("#audio-profile-grid");
 const cameraSize = document.querySelector("#camera-size");
 const cameraMirror = document.querySelector("#camera-mirror");
+const cameraPosition = document.querySelector("#camera-position");
 const cameraQuality = document.querySelector("#camera-quality");
 const cameraFps = document.querySelector("#camera-fps");
 const cameraLook = document.querySelector("#camera-look");
@@ -324,17 +325,21 @@ function drawScene() {
     const scale = Number(cameraSize.value) / 100;
     const cameraWidth = width * 0.42 * scale;
     const cameraHeight = height * 0.76 * scale;
-    const cameraX = width * 0.74 - cameraWidth / 2;
+    const cameraAnchor = cameraPosition.value === "right" ? 0.74 : 0.26;
+    const cameraX = width * cameraAnchor - cameraWidth / 2;
     const cameraY = height * 0.5 - cameraHeight / 2;
     drawCamera(cameraX, cameraY, cameraWidth, cameraHeight);
   } else if (layout === "side") {
     const scale = Number(cameraSize.value) / 100;
     const cameraWidth = width * 0.62 * scale;
     const cameraHeight = height * scale;
-    const cameraX = Math.max(0, (width * 0.62 - cameraWidth) / 2);
+    const cameraAreaX =
+      cameraPosition.value === "right" ? width * 0.38 : 0;
+    const cameraX =
+      cameraAreaX + Math.max(0, (width * 0.62 - cameraWidth) / 2);
     const cameraY = Math.max(0, (height - cameraHeight) / 2);
     drawCamera(cameraX, cameraY, cameraWidth, cameraHeight);
-    const mediaX = width * 0.62;
+    const mediaX = cameraPosition.value === "right" ? 0 : width * 0.62;
     if (!drawMedia(mediaX, 0, width * 0.38, height) && backgroundImage) {
       drawCover(backgroundImage, mediaX, 0, width * 0.38, height);
     }
@@ -342,10 +347,13 @@ function drawScene() {
     const scale = Number(cameraSize.value) / 100;
     const cameraWidth = width * 0.5 * scale;
     const cameraHeight = height * scale;
-    const cameraX = Math.max(0, (width * 0.5 - cameraWidth) / 2);
+    const cameraAreaX =
+      cameraPosition.value === "right" ? width * 0.5 : 0;
+    const cameraX =
+      cameraAreaX + Math.max(0, (width * 0.5 - cameraWidth) / 2);
     const cameraY = Math.max(0, (height - cameraHeight) / 2);
     drawCamera(cameraX, cameraY, cameraWidth, cameraHeight);
-    const guestX = width * 0.5;
+    const guestX = cameraPosition.value === "right" ? 0 : width * 0.5;
     if (
       !drawGuest(guestX, 0, width * 0.5, height) &&
       !drawMedia(guestX, 0, width * 0.5, height) &&
@@ -355,14 +363,19 @@ function drawScene() {
     }
   } else {
     if (previewMode === "camera") {
+      if (
+        backgroundMode.value === "remove" &&
+        backgroundImage
+      ) {
+        drawCover(backgroundImage, 0, 0, width, height);
+      }
       drawCamera(0, 0, width, height);
     } else {
       drawPreview(0, 0, width, height);
     }
-
-    if (backgroundMode.value === "remove") segmentPreview();
   }
 
+  if (backgroundMode.value === "remove") segmentPreview();
   requestAnimationFrame(drawScene);
 }
 
