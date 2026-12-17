@@ -57,6 +57,13 @@
             <input id="background-file" type="file" accept="image/*" />
           </label>
           <label>
+            Remocao do fundo
+            <select id="background-mode">
+              <option value="none" selected>Manter fundo original</option>
+              <option value="remove">Remover fundo automaticamente</option>
+            </select>
+          </label>
+          <label>
             Imagem ou video ao lado
             <input id="media-file" type="file" accept="image/*,video/*" />
           </label>
@@ -90,7 +97,8 @@
         </aside>
       </section>
     </main>
-  <script src="/socket.io/socket.io.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/selfie_segmentation.js" crossorigin="anonymous"></script>
     <script src="/studio.js"></script>
     <script src="/auth.js"></script>
   </body>

@@ -17,6 +17,7 @@ const layoutSelect = document.querySelector("#layout-select");
 const audioProfile = document.querySelector("#audio-profile");
 const audioLevel = document.querySelector("#audio-level");
 const backgroundFile = document.querySelector("#background-file");
+const backgroundMode = document.querySelector("#background-mode");
 const mediaFile = document.querySelector("#media-file");
 const musicFile = document.querySelector("#music-file");
 const musicToggle = document.querySelector("#music-toggle");
@@ -39,15 +40,22 @@ let musicSource = null;
 let micGain = null;
 let musicGain = null;
 let audioSourceStream = null;
+let selfieSegmentation = null;
+let segmentationReady = false;
+let segmenting = false;
+let personCutout = null;
 let recorder = null;
 let chunks = [];
 let hostSocket = null;
 let hostPeer = null;
 let roomId = null;
 
+const personCanvas = document.createElement("canvas");
+const personContext = personCanvas.getContext("2d");
+
 function drawCover(source, x, y, width, height) {
-  const sourceWidth = source.videoWidth || source.naturalWidth;
-  const sourceHeight = source.videoHeight || source.naturalHeight;
+  const sourceWidth = source.videoWidth || source.naturalWidth || source.width;
+  const sourceHeight = source.videoHeight || source.naturalHeight || source.height;
   if (!sourceWidth || !sourceHeight) return;
 
   const scale = Math.max(width / sourceWidth, height / sourceHeight);
@@ -89,6 +97,62 @@ function drawMedia(x, y, width, height) {
   return false;
 }
 
+function onSegmentationResults(results) {
+  if (!results.segmentationMask || !preview.videoWidth || !preview.videoHeight) return;
+  personCanvas.width = preview.videoWidth;
+  personCanvas.height = preview.videoHeight;
+  personContext.clearRect(0, 0, personCanvas.width, personCanvas.height);
+  personContext.drawImage(preview, 0, 0, personCanvas.width, personCanvas.height);
+  personContext.globalCompositeOperation = "destination-in";
+  personContext.drawImage(
+    results.segmentationMask,
+    0,
+    0,
+    personCanvas.width,
+    personCanvas.height
+  );
+  personContext.globalCompositeOperation = "source-over";
+  personCutout = personCanvas;
+}
+
+async function initializeSegmentation() {
+  if (segmentationReady) return true;
+  if (!window.SelfieSegmentation) {
+    status.textContent = "O recorte automatico nao foi carregado.";
+    return false;
+  }
+
+  try {
+    selfieSegmentation = new window.SelfieSegmentation({
+      locateFile: (file) =>
+        `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/${file}`,
+    });
+    selfieSegmentation.setOptions({ modelSelection: 1 });
+    selfieSegmentation.onResults(onSegmentationResults);
+    await selfieSegmentation.initialize();
+    segmentationReady = true;
+    status.textContent = "Recorte automatico pronto.";
+    return true;
+  } catch (error) {
+    status.textContent = `Nao foi possivel iniciar o recorte: ${error.message}`;
+    return false;
+  }
+}
+
+async function segmentPreview() {
+  if (segmenting || preview.readyState < 2) return;
+  if (!segmentationReady && !(await initializeSegmentation())) return;
+
+  segmenting = true;
+  try {
+    await selfieSegmentation.send({ image: preview });
+  } catch (error) {
+    status.textContent = `Falha ao recortar o fundo: ${error.message}`;
+  } finally {
+    segmenting = false;
+  }
+}
+
 function drawScene() {
   const width = sceneCanvas.width;
   const height = sceneCanvas.height;
@@ -99,7 +163,16 @@ function drawScene() {
   const layout = layoutSelect.value;
   if (layout === "background") {
     if (backgroundImage) drawCover(backgroundImage, 0, 0, width, height);
-    drawPreview(width * 0.53, height * 0.12, width * 0.42, height * 0.76);
+    const cameraX = width * 0.53;
+    const cameraY = height * 0.12;
+    const cameraWidth = width * 0.42;
+    const cameraHeight = height * 0.76;
+    if (backgroundMode.value === "remove" && personCutout) {
+      drawCover(personCutout, cameraX, cameraY, cameraWidth, cameraHeight);
+    } else {
+      drawPreview(cameraX, cameraY, cameraWidth, cameraHeight);
+    }
+    if (backgroundMode.value === "remove") segmentPreview();
   } else if (layout === "side") {
     drawPreview(0, 0, width * 0.62, height);
     if (!drawMedia(width * 0.62, 0, width * 0.38, height) && backgroundImage) {
@@ -197,6 +270,16 @@ audioLevel.addEventListener("change", applyLiveAudioProfile);
 
 layoutSelect.addEventListener("change", () => {
   status.textContent = `Layout aplicado: ${layoutSelect.options[layoutSelect.selectedIndex].text}.`;
+});
+
+backgroundMode.addEventListener("change", async () => {
+  if (backgroundMode.value === "remove") {
+    status.textContent = "Preparando recorte automatico...";
+    await initializeSegmentation();
+  } else {
+    personCutout = null;
+    status.textContent = "Fundo original mantido.";
+  }
 });
 
 function createHostPeer() {
