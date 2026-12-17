@@ -413,10 +413,10 @@ async function renderCut(
   ].join(",");
   const styleOptions =
     captionStyle === "clean"
-      ? "fontcolor=white:fontsize=36:font=Arial"
+      ? "fontcolor=white:fontsize=36:font=Arial:borderw=3:bordercolor=black@0.9"
       : captionStyle === "highlight"
-        ? "fontcolor=#ff91bf:fontsize=38:font=Arial:box=1:boxcolor=black@0.82:boxborderw=14"
-        : "fontcolor=white:fontsize=34:font=Arial:box=1:boxcolor=black@0.72:boxborderw=14";
+        ? "fontcolor=#a7e4ba:fontsize=38:font=Arial:borderw=2:bordercolor=black@0.95:box=1:boxcolor=#0b100d@0.9:boxborderw=14"
+        : "fontcolor=white:fontsize=36:font=Arial:borderw=2:bordercolor=black@0.9:box=1:boxcolor=black@0.78:boxborderw=14";
   const position =
     captionPosition === "top"
       ? "y=110"
@@ -807,6 +807,12 @@ io.on("connection", (socket) => {
   });
 });
 
-server.listen(port, () => {
+const onListening = () => {
   console.log(`Pasta Edicao rodando em http://localhost:${port}`);
-});
+};
+
+if (process.env.HOST) {
+  server.listen(port, process.env.HOST, onListening);
+} else {
+  server.listen(port, onListening);
+}

@@ -31,6 +31,14 @@ expirando apos oito horas. Tentativas incorretas sao limitadas. Os links de
 convidado expiram apos quatro horas, permitem um convidado e so sao aceitos
 enquanto a anfitria estiver conectada.
 
+## Uso local no Windows
+
+Use `Iniciar-MJ-Edicao-Local.cmd` para iniciar o editor neste computador com
+legendas Whisper locais, sem chave de API. O iniciador pede uma senha a cada
+execucao, gera uma chave de sessao temporaria e vincula o servidor a
+`127.0.0.1`. Os convidados de streaming precisam usar a hospedagem publica; a
+instancia local nao fica acessivel pela rede.
+
 ## Integracoes
 
 Cada plataforma deve fornecer credenciais separadas no painel de desenvolvedor.
