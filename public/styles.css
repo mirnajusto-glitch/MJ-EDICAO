@@ -339,6 +339,13 @@ button:disabled {
   text-decoration: none;
 }
 
+.cut .share-cut {
+  min-height: 38px;
+  margin-top: 10px;
+  background: #20332a;
+  box-shadow: none;
+}
+
 .studio-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.7fr) minmax(240px, 0.6fr);

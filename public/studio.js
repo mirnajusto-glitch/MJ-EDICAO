@@ -12,6 +12,7 @@ const recordButton = document.querySelector("#record");
 const shareScreenButton = document.querySelector("#share-screen");
 const status = document.querySelector("#studio-status");
 const downloadLink = document.querySelector("#download-recording");
+const editRecordingButton = document.querySelector("#edit-recording");
 const roomLink = document.querySelector("#room-link");
 const copyRoomLink = document.querySelector("#copy-room-link");
 const layoutSelect = document.querySelector("#layout-select");
@@ -48,6 +49,8 @@ let segmenting = false;
 let personCutout = null;
 let recorder = null;
 let chunks = [];
+let recordedBlob = null;
+let recordedName = null;
 let hostSocket = null;
 let hostPeer = null;
 let roomId = null;
@@ -472,11 +475,14 @@ recordButton.addEventListener("click", () => {
   });
   recorder.addEventListener("stop", () => {
     const blob = new Blob(chunks, { type: mimeType });
+    recordedBlob = blob;
+    recordedName = `mj-estudio-${new Date().toISOString().replaceAll(":", "-")}.webm`;
     const url = URL.createObjectURL(blob);
     downloadLink.href = url;
-    downloadLink.download = `mj-estudio-${new Date().toISOString().replaceAll(":", "-")}.webm`;
+    downloadLink.download = recordedName;
     downloadLink.hidden = false;
     downloadLink.textContent = "Baixar gravacao";
+    editRecordingButton.hidden = false;
     status.textContent = "Gravacao encerrada.";
   });
 
@@ -484,6 +490,19 @@ recordButton.addEventListener("click", () => {
   recordButton.textContent = "Encerrar gravacao";
   downloadLink.hidden = true;
   status.textContent = "Gravando no computador...";
+});
+
+editRecordingButton.addEventListener("click", async () => {
+  if (!recordedBlob) return;
+  editRecordingButton.disabled = true;
+  try {
+    await window.MJRecordingStore.save(recordedBlob, recordedName);
+    window.location.href = "/?editRecording=1";
+  } catch (error) {
+    status.textContent = `Nao foi possivel enviar a gravacao para edicao: ${error.message}`;
+  } finally {
+    editRecordingButton.disabled = false;
+  }
 });
 
 shareScreenButton.addEventListener("click", async () => {

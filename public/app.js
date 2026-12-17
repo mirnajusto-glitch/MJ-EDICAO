@@ -14,6 +14,7 @@ const timeline = document.querySelector("#timeline");
 const trimStart = document.querySelector("#trim-start");
 const trimEnd = document.querySelector("#trim-end");
 let sourceObjectUrl = null;
+let selectedFile = null;
 
 function formatTime(seconds) {
   if (!Number.isFinite(seconds)) return "00:00";
@@ -47,8 +48,8 @@ fetch("/api/capabilities")
     captionsNote.textContent = error.message;
   });
 
-videoInput.addEventListener("change", () => {
-  const file = videoInput.files[0];
+function loadSourceFile(file) {
+  selectedFile = file || null;
   fileName.textContent = file?.name || "Nenhum arquivo selecionado";
   if (sourceObjectUrl) URL.revokeObjectURL(sourceObjectUrl);
   sourceObjectUrl = null;
@@ -71,7 +72,39 @@ videoInput.addEventListener("change", () => {
   sourceVideo.addEventListener("error", () => {
     status.textContent = "Nao foi possivel abrir a pre-visualizacao deste video.";
   }, { once: true });
+}
+
+videoInput.addEventListener("change", () => {
+  loadSourceFile(videoInput.files[0]);
 });
+
+async function loadPendingRecording() {
+  if (!new URLSearchParams(window.location.search).has("editRecording")) return;
+  if (!window.MJRecordingStore) {
+    status.textContent = "Nao foi possivel acessar a gravacao do estúdio.";
+    return;
+  }
+
+  try {
+    const pending = await window.MJRecordingStore.get();
+    if (!pending?.blob) {
+      status.textContent = "Nenhuma gravacao encontrada para editar.";
+      return;
+    }
+    const file = new File(
+      [pending.blob],
+      pending.name || "gravacao-do-estudio.webm",
+      { type: pending.blob.type || "video/webm" }
+    );
+    loadSourceFile(file);
+    await window.MJRecordingStore.remove();
+    status.textContent = "Gravacao do estúdio pronta para editar.";
+  } catch (error) {
+    status.textContent = `Nao foi possivel abrir a gravacao: ${error.message}`;
+  }
+}
+
+loadPendingRecording();
 
 sourceVideo.addEventListener("timeupdate", updateTimeline);
 timeline.addEventListener("input", () => {
@@ -150,7 +183,7 @@ async function waitForJob(jobId) {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
 
-  if (!videoInput.files[0]) {
+  if (!selectedFile) {
     status.textContent = "Escolha um video antes de continuar.";
     return;
   }
@@ -169,7 +202,7 @@ form.addEventListener("submit", async (event) => {
   }
 
   const formData = new FormData();
-  formData.append("video", videoInput.files[0]);
+  formData.append("video", selectedFile);
   formData.append("rangeStart", rangeStart);
   formData.append("rangeEnd", rangeEnd);
   formData.append("cutLength", document.querySelector("#cut-length").value);
@@ -208,7 +241,33 @@ form.addEventListener("submit", async (event) => {
         <h2>${cut.title}</h2>
         <p>Inicio: ${cut.start}s · Duracao: ${cut.duration}s</p>
         <a href="${cut.file}" download>Clique para baixar</a>
+        <button type="button" class="share-cut">Compartilhar corte</button>
       `;
+      card.querySelector(".share-cut").addEventListener("click", async () => {
+        try {
+          const response = await fetch(cut.file);
+          if (!response.ok) throw new Error("Nao foi possivel preparar o corte.");
+          const blob = await response.blob();
+          const file = new File([blob], `${cut.title}.mp4`, {
+            type: blob.type || "video/mp4",
+          });
+          if (
+            !navigator.share ||
+            (navigator.canShare && !navigator.canShare({ files: [file] }))
+          ) {
+            throw new Error(
+              "Este navegador nao permite compartilhar arquivos. Use o download."
+            );
+          }
+          await navigator.share({
+            title: cut.title,
+            text: "Corte criado no MJ Edição",
+            files: [file],
+          });
+        } catch (error) {
+          if (error.name !== "AbortError") status.textContent = error.message;
+        }
+      });
       results.append(card);
     }
   } catch (error) {
