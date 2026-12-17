@@ -176,14 +176,26 @@ function drawScene() {
     }
     if (backgroundMode.value === "remove") segmentPreview();
   } else if (layout === "side") {
-    drawPreview(0, 0, width * 0.62, height);
-    if (!drawMedia(width * 0.62, 0, width * 0.38, height) && backgroundImage) {
-      drawCover(backgroundImage, width * 0.62, 0, width * 0.38, height);
+    const scale = Number(cameraSize.value) / 100;
+    const cameraWidth = width * 0.62 * scale;
+    const cameraHeight = height * scale;
+    const cameraX = Math.max(0, (width * 0.62 - cameraWidth) / 2);
+    const cameraY = Math.max(0, (height - cameraHeight) / 2);
+    drawPreview(cameraX, cameraY, cameraWidth, cameraHeight);
+    const mediaX = width * 0.62;
+    if (!drawMedia(mediaX, 0, width * 0.38, height) && backgroundImage) {
+      drawCover(backgroundImage, mediaX, 0, width * 0.38, height);
     }
   } else if (layout === "grid") {
-    drawPreview(0, 0, width * 0.5, height);
-    if (!drawMedia(width * 0.5, 0, width * 0.5, height) && backgroundImage) {
-      drawCover(backgroundImage, width * 0.5, 0, width * 0.5, height);
+    const scale = Number(cameraSize.value) / 100;
+    const cameraWidth = width * 0.5 * scale;
+    const cameraHeight = height * scale;
+    const cameraX = Math.max(0, (width * 0.5 - cameraWidth) / 2);
+    const cameraY = Math.max(0, (height - cameraHeight) / 2);
+    drawPreview(cameraX, cameraY, cameraWidth, cameraHeight);
+    const guestX = width * 0.5;
+    if (!drawMedia(guestX, 0, width * 0.5, height) && backgroundImage) {
+      drawCover(backgroundImage, guestX, 0, width * 0.5, height);
     }
   } else {
     drawPreview(0, 0, width, height);
@@ -245,6 +257,15 @@ function getSceneStream() {
   }
   return stream;
 }
+
+function updateCameraSizeLabel() {
+  const label = cameraSize.closest("label");
+  const textNode = label?.firstChild;
+  if (textNode) textNode.textContent = `Tamanho da camera — ${cameraSize.value}%`;
+}
+
+cameraSize.addEventListener("input", updateCameraSizeLabel);
+updateCameraSizeLabel();
 
 function applyLiveAudioProfile() {
   if (!mediaStream) return;
