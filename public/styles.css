@@ -412,6 +412,10 @@ button:disabled {
   color: #aab9c5;
 }
 
+#preview-placeholder[hidden] {
+  display: none;
+}
+
 .studio-controls {
   display: grid;
   align-content: start;

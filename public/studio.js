@@ -19,6 +19,7 @@ const layoutSelect = document.querySelector("#layout-select");
 const audioProfile = document.querySelector("#audio-profile");
 const audioLevel = document.querySelector("#audio-level");
 const cameraSize = document.querySelector("#camera-size");
+const cameraMirror = document.querySelector("#camera-mirror");
 const backgroundFile = document.querySelector("#background-file");
 const backgroundMode = document.querySelector("#background-mode");
 const mediaFile = document.querySelector("#media-file");
@@ -31,6 +32,7 @@ backgroundMusic.preload = "metadata";
 
 let mediaStream = null;
 let screenStream = null;
+let previewMode = "camera";
 let backgroundImage = null;
 let mediaKind = null;
 let backgroundObjectUrl = null;
@@ -106,7 +108,7 @@ function getAudioProfileConstraints() {
   return profiles[audioProfile.value] || profiles.natural;
 }
 
-function drawCover(source, x, y, width, height) {
+function drawCover(source, x, y, width, height, mirrorX = false, mirrorY = false) {
   const sourceWidth = source.videoWidth || source.naturalWidth || source.width;
   const sourceHeight = source.videoHeight || source.naturalHeight || source.height;
   if (!sourceWidth || !sourceHeight) return;
@@ -121,16 +123,35 @@ function drawCover(source, x, y, width, height) {
   sceneContext.beginPath();
   sceneContext.rect(x, y, width, height);
   sceneContext.clip();
-  sceneContext.drawImage(source, drawX, drawY, drawWidth, drawHeight);
+  sceneContext.translate(
+    x + (mirrorX ? width : 0),
+    y + (mirrorY ? height : 0)
+  );
+  sceneContext.scale(mirrorX ? -1 : 1, mirrorY ? -1 : 1);
+  const localDrawX = mirrorX ? x + width - drawX : drawX - x;
+  const localDrawY = mirrorY ? y + height - drawY : drawY - y;
+  sceneContext.drawImage(
+    source,
+    localDrawX,
+    localDrawY,
+    drawWidth,
+    drawHeight
+  );
   sceneContext.restore();
 }
 
-function drawPreview(x, y, width, height) {
+function drawPreview(x, y, width, height, mirrorX = false, mirrorY = false) {
   if (preview.readyState < 2 || !preview.videoWidth || !preview.videoHeight) {
     return false;
   }
-  drawCover(preview, x, y, width, height);
+  drawCover(preview, x, y, width, height, mirrorX, mirrorY);
   return true;
+}
+
+function drawCamera(x, y, width, height) {
+  const mirrorX = cameraMirror.value === "horizontal";
+  const mirrorY = cameraMirror.value === "vertical";
+  return drawPreview(x, y, width, height, mirrorX, mirrorY);
 }
 
 function drawMedia(x, y, width, height) {
@@ -236,7 +257,7 @@ function drawScene() {
     if (backgroundMode.value === "remove" && personCutout) {
       drawCover(personCutout, cameraX, cameraY, cameraWidth, cameraHeight);
     } else {
-      drawPreview(cameraX, cameraY, cameraWidth, cameraHeight);
+      drawCamera(cameraX, cameraY, cameraWidth, cameraHeight);
     }
     if (backgroundMode.value === "remove") segmentPreview();
   } else if (layout === "side") {
@@ -245,7 +266,7 @@ function drawScene() {
     const cameraHeight = height * scale;
     const cameraX = Math.max(0, (width * 0.62 - cameraWidth) / 2);
     const cameraY = Math.max(0, (height - cameraHeight) / 2);
-    drawPreview(cameraX, cameraY, cameraWidth, cameraHeight);
+    drawCamera(cameraX, cameraY, cameraWidth, cameraHeight);
     const mediaX = width * 0.62;
     if (!drawMedia(mediaX, 0, width * 0.38, height) && backgroundImage) {
       drawCover(backgroundImage, mediaX, 0, width * 0.38, height);
@@ -256,7 +277,7 @@ function drawScene() {
     const cameraHeight = height * scale;
     const cameraX = Math.max(0, (width * 0.5 - cameraWidth) / 2);
     const cameraY = Math.max(0, (height - cameraHeight) / 2);
-    drawPreview(cameraX, cameraY, cameraWidth, cameraHeight);
+    drawCamera(cameraX, cameraY, cameraWidth, cameraHeight);
     const guestX = width * 0.5;
     if (
       !drawGuest(guestX, 0, width * 0.5, height) &&
@@ -266,7 +287,11 @@ function drawScene() {
       drawCover(backgroundImage, guestX, 0, width * 0.5, height);
     }
   } else {
-    drawPreview(0, 0, width, height);
+    if (previewMode === "camera") {
+      drawCamera(0, 0, width, height);
+    } else {
+      drawPreview(0, 0, width, height);
+    }
   }
 
   requestAnimationFrame(drawScene);
@@ -494,6 +519,7 @@ async function startMedia() {
     });
 
     preview.srcObject = mediaStream;
+    previewMode = "camera";
     preview.hidden = true;
     preview.play().catch(() => {});
     placeholder.hidden = true;
@@ -573,6 +599,7 @@ shareScreenButton.addEventListener("click", async () => {
       audio: true,
     });
     preview.srcObject = screenStream;
+    previewMode = "screen";
     preview.hidden = true;
     preview.play().catch(() => {});
     layoutSelect.value = "fullscreen";
