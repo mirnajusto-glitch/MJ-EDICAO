@@ -16,6 +16,7 @@ const copyRoomLink = document.querySelector("#copy-room-link");
 const layoutSelect = document.querySelector("#layout-select");
 const audioProfile = document.querySelector("#audio-profile");
 const audioLevel = document.querySelector("#audio-level");
+const cameraSize = document.querySelector("#camera-size");
 const backgroundFile = document.querySelector("#background-file");
 const backgroundMode = document.querySelector("#background-mode");
 const mediaFile = document.querySelector("#media-file");
@@ -163,10 +164,11 @@ function drawScene() {
   const layout = layoutSelect.value;
   if (layout === "background") {
     if (backgroundImage) drawCover(backgroundImage, 0, 0, width, height);
-    const cameraX = width * 0.53;
-    const cameraY = height * 0.12;
-    const cameraWidth = width * 0.42;
-    const cameraHeight = height * 0.76;
+    const scale = Number(cameraSize.value) / 100;
+    const cameraWidth = width * 0.42 * scale;
+    const cameraHeight = height * 0.76 * scale;
+    const cameraX = width * 0.74 - cameraWidth / 2;
+    const cameraY = height * 0.5 - cameraHeight / 2;
     if (backgroundMode.value === "remove" && personCutout) {
       drawCover(personCutout, cameraX, cameraY, cameraWidth, cameraHeight);
     } else {
