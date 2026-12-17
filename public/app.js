@@ -4,6 +4,26 @@ const fileName = document.querySelector("#file-name");
 const status = document.querySelector("#status");
 const results = document.querySelector("#results");
 const submit = document.querySelector("#submit");
+const captionsMode = document.querySelector("#captions-mode");
+const captionsNote = document.querySelector("#captions-note");
+
+fetch("/api/capabilities")
+  .then((response) => {
+    if (!response.ok) throw new Error("Nao foi possivel consultar os recursos do app.");
+    return response.json();
+  })
+  .then((capabilities) => {
+    if (!capabilities.captionsAvailable) {
+      captionsMode.querySelector('[value="whisper"]').disabled = true;
+      captionsMode.querySelector('[value="whisper"]').textContent =
+        "Legendas automaticas — em breve";
+      captionsNote.textContent =
+        "A transcricao automatica ainda nao esta habilitada nesta hospedagem.";
+    }
+  })
+  .catch((error) => {
+    captionsNote.textContent = error.message;
+  });
 
 videoInput.addEventListener("change", () => {
   fileName.textContent = videoInput.files[0]?.name || "Nenhum arquivo selecionado";

@@ -135,6 +135,11 @@ form {
   font-size: 14px;
 }
 
+.options label small {
+  color: #b9adc1;
+  line-height: 1.4;
+}
+
 select,
 input {
   width: 100%;

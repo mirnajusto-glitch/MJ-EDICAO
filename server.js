@@ -25,6 +25,8 @@ const sessionCookie = "mj_session";
 const sessionDurationMs = 8 * 60 * 60 * 1000;
 const loginAttempts = new Map();
 const rooms = new Map();
+const defaultPythonPath =
+  "C:\\Users\\pensa\\AppData\\Local\\Programs\\Python\\Python312\\python.exe";
 const uploadDir = path.join(__dirname, "uploads");
 const outputDir = path.join(__dirname, "outputs");
 
@@ -172,6 +174,21 @@ app.use(
   express.static(outputDir)
 );
 
+function getPythonPath() {
+  if (process.env.PYTHON_PATH) return process.env.PYTHON_PATH;
+  return process.platform === "win32" ? defaultPythonPath : "python3";
+}
+
+function isWhisperAvailable() {
+  if (process.env.WHISPER_ENABLED === "true") return true;
+  if (process.env.WHISPER_ENABLED === "false") return false;
+  return process.platform === "win32" && fs.existsSync(getPythonPath());
+}
+
+app.get("/api/capabilities", (_req, res) => {
+  res.json({ captionsAvailable: isWhisperAvailable() });
+});
+
 app.post("/api/rooms", (_req, res) => {
   const now = Date.now();
   for (const [id, room] of rooms) {
@@ -300,7 +317,10 @@ async function detectHighlights(file, duration) {
 }
 
 async function transcribeVideo(file, workDir) {
-  const python = "C:\\Users\\pensa\\AppData\\Local\\Programs\\Python\\Python312\\python.exe";
+  if (!isWhisperAvailable()) {
+    throw new Error("Legendas automaticas ainda nao estao disponiveis nesta hospedagem.");
+  }
+  const python = getPythonPath();
   const ffmpegDir = path.dirname(ffmpeg);
   const env = {
     ...process.env,
